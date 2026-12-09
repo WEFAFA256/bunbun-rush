@@ -64,21 +64,28 @@
 
   // ------------------------------------------------------------ input gate (menu / checkpoint / result)
   // Blocks player input that would reach the GAME CANVAS when an overlay is open.
-  // IMPORTANT: only events whose target is the canvas (or body/document, i.e. the
+  // IMPORTANT #1: only events whose target is the canvas (or body/document, i.e. the
   // play area) are intercepted — taps on the betting shell's own buttons, links and
   // scrollable panels must pass through untouched, or the menu goes unresponsive.
-  const GATED_EVENTS = ['keydown', 'keyup', 'keypress', 'touchstart', 'touchend', 'touchmove',
-    'touchcancel', 'pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup'];
+  // IMPORTANT #2: we gate input STARTS (new presses) but NEVER input ENDS (releases).
+  // The panel opens the instant the bunny lands — often while the player's finger is
+  // still down from the landing tap. If the gate swallows that finger's release, the
+  // runner keeps thinking the jump is HELD: after CONTINUE the bunny hops once and
+  // freezes mid-jump (bats keep animating). An unmatched release is a harmless no-op
+  // to the runner; a MISSING release is the mid-hop freeze. So ends always pass.
+  const GATED_STARTS = ['keydown', 'keypress', 'touchstart', 'pointerdown', 'mousedown', 'touchmove', 'pointermove'];
+  const ALWAYS_PASS_ENDS = ['keyup', 'touchend', 'touchcancel', 'pointerup', 'pointercancel', 'mouseup'];
   function hitsGameArea(e) {
     const t = e.target;
     if (!t || t === document || t === document.body || t === document.documentElement) return true; // bare area = game
     if (t === frame || frame.contains(t)) return false;   // betting UI owns this tap
     return true;                                          // canvas / anything else = game
   }
-  GATED_EVENTS.forEach((type) =>
+  GATED_STARTS.forEach((type) =>
     window.addEventListener(type, (e) => {
       if (blocked && hitsGameArea(e)) { e.stopImmediatePropagation(); e.preventDefault(); }
     }, { capture: true, passive: false }));
+  // Releases are deliberately NOT gated (see IMPORTANT #2).
   function setBlocked(v) { blocked = v; }
 
   // ------------------------------------------------------------ shell -> game commands
