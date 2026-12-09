@@ -219,10 +219,11 @@
     level = index;
     cashoutValue = Math.round(activeStake * LEVELS[level].mult);
     checkpointOpen = true;
-    // CRITICAL: do NOT gate the game's canvas input here. The bunny is still hopping
-    // behind this panel. If we swallow pointer/touch events, the game never receives
-    // the "release" that ends a jump -> bunny freezes mid-hop after CONTINUE.
-    // (The panel buttons are inside #frame, which always passes through the gate.)
+    // FREEZE the game while the cash-out decision is up so the bunny stays exactly on
+    // its current ledge (and the next ledge stays reachable) instead of hopping away
+    // behind the panel. We do NOT touch the input gate here — gamePaused only pauses
+    // positions, so there's no stuck-jump regression.
+    send('freeze');
     const cur = LEVELS[level], next = LEVELS[level + 1];
     $('cp-level').textContent = cur.name;
     $('cp-mult').textContent = cur.mult.toFixed(2) + 'x';
@@ -267,7 +268,8 @@
     if (!checkpointOpen) return;
     stopTimer(); checkpointOpen = false;
     hide('checkpoint'); renderHud();
-    setBlocked(false);                       // the game never paused — nothing to resume
+    send('resume');                          // unfreeze the bunny exactly where the panel caught it
+    setBlocked(false);
   }
 
   function showResult(won, auto) {
