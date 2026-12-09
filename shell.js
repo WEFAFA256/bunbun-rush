@@ -46,7 +46,7 @@
 
   // ------------------------------------------------------------ run state
   let live = false;            // a staked run is in progress
-  let activeStake = 0, cashoutValue = 0, level = 0, ledges = 0, tier5Entry = null;
+  let activeStake = 0, cashoutValue = 0, level = 0, ledges = 0, tier5Entry = null, lastPromptedZone = 0;
   let checkpointOpen = false, resultOpen = false, blocked = true;
   let timerDeadline = 0, timerInterval = null, deathTimer = null, gameReady = false;
 
@@ -117,7 +117,6 @@
 
   function onLand(score, tier) {
     if (!live || resultOpen || score < 1) return;
-    const first = ledges === 0;
     ledges = Math.max(ledges, score);       // the game's score drops if the bunny falls to a lower ledge
     if (ledges > state.bestLedges) { state.bestLedges = ledges; save(); }
     if (tier >= 5 && tier5Entry === null) tier5Entry = score;
@@ -125,10 +124,15 @@
     if (tier5Entry !== null && score - tier5Entry >= OPERA_LEDGES) target = 6;
     level = target;                          // track the best zone reached this run
     cashoutValue = Math.round(activeStake * LEVELS[level].mult);
-    // FIRST time a new zone is reached in this run -> show the cash-out decision.
+    // Show the cash-out decision EVERY time the bunny climbs into a NEW, higher zone
+    // than any zone already offered this run (not just the very first landing).
     // The game KEEPS RUNNING behind the panel (no freeze/pause at all).
-    if (target > 0 && first && !checkpointOpen && !resultOpen) openCheckpoint(target);
-    else renderHud();
+    if (target > 0 && target > lastPromptedZone && !checkpointOpen && !resultOpen) {
+      lastPromptedZone = target;
+      openCheckpoint(target);
+    } else {
+      renderHud();
+    }
   }
 
   function onDead(score) {
@@ -204,7 +208,7 @@
     state.wallet -= state.stake;
     state.pendingStake = state.stake;        // survives a mid-run reload; refunded on next boot
     activeStake = state.stake; cashoutValue = activeStake;
-    level = 0; ledges = 0; tier5Entry = null; live = true;
+    level = 0; ledges = 0; tier5Entry = null; lastPromptedZone = 0; live = true;
     checkpointOpen = false; resultOpen = false;
     stopTimer(); save();
     hide('menu'); hide('result'); hide('checkpoint'); show('hud'); renderHud();
