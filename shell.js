@@ -94,6 +94,25 @@
       if (tries < 40) setTimeout(() => send(cmd, tries + 1), 250);
     }
   }
+  // Watchdog: keep re-sending a command until the game ACKs it (BB|ack|<cmd>).
+  // The freeze/resume handshake goes through a polled virtual file; a single write
+  // can be lost or consumed out of order, leaving the bunny stuck frozen mid-hop.
+  let cmdWatchdog = null, watchedCmd = null, cmdAcked = false;
+  function sendUntilAck(cmd) {
+    if (cmdWatchdog) { clearInterval(cmdWatchdog); cmdWatchdog = null; }
+    watchedCmd = cmd; cmdAcked = false;
+    send(cmd);
+    let tries = 0;
+    cmdWatchdog = setInterval(() => {
+      if (cmdAcked || !live ||
+          (watchedCmd === 'freeze' && !checkpointOpen) ||
+          (watchedCmd === 'resume' && checkpointOpen)) {
+        clearInterval(cmdWatchdog); cmdWatchdog = null; return;
+      }
+      if (++tries <= 10) send(watchedCmd);
+      else { clearInterval(cmdWatchdog); cmdWatchdog = null; }
+    }, 600);
+  }
   // ------------------------------------------------------------ game -> shell events
   const events = [];                       // rolling log of the game's BB| lines (debugging aid)
   function onLine(text) {
@@ -102,6 +121,7 @@
     const kind = p[1];
     if (kind === 'ack') {
       try { Module.FS_unlink('/_savedata/bb_' + p[2]); } catch (e) { /* already gone */ }
+      if (cmdWatchdog && p[2] === watchedCmd) cmdAcked = true;   // watchdog: command confirmed
     } else if (kind === 'ready') {
       gameReady = true;
       if (!live) { hide('hud'); hide('checkpoint'); hide('result'); show('menu'); renderMenu(); }
@@ -221,9 +241,10 @@
     checkpointOpen = true;
     // FREEZE the game while the cash-out decision is up so the bunny stays exactly on
     // its current ledge (and the next ledge stays reachable) instead of hopping away
-    // behind the panel. We do NOT touch the input gate here — gamePaused only pauses
-    // positions, so there's no stuck-jump regression.
-    send('freeze');
+    // behind the panel. We do NOT rely on a single write: sendUntilAck re-sends until
+    // the game confirms, so the freeze can't be lost.
+    sendUntilAck('freeze');
+    setBlocked(true);                        // taps during the panel only feed the panel; the game is frozen
     const cur = LEVELS[level], next = LEVELS[level + 1];
     $('cp-level').textContent = cur.name;
     $('cp-mult').textContent = cur.mult.toFixed(2) + 'x';
@@ -268,7 +289,7 @@
     if (!checkpointOpen) return;
     stopTimer(); checkpointOpen = false;
     hide('checkpoint'); renderHud();
-    send('resume');                          // unfreeze the bunny exactly where the panel caught it
+    sendUntilAck('resume');                  // unfreeze the bunny exactly where the panel caught it (watchdog guards against a lost resume)
     setBlocked(false);
   }
 
