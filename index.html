@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en-us">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <meta name="viewport" content="viewport-fit=cover, width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0" />
+    <title>Bun Bun Rush</title>
+    <link rel="stylesheet" href="shell.css" />
+    <style>
+      @keyframes rotation { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+      html { background: #060612; }
+      body {
+        font-family: system-ui; margin: 0; padding: 0;
+        min-height: 100vh; min-height: 100svh; min-width: 100vw; background: #060612;
+        display: flex; flex-direction: column; overflow-x: hidden; place-items: center;
+      }
+      body.scrollingDisabled { overflow: hidden; }
+      .emscripten { padding-right: 0; display: block; }
+      canvas.emscripten {
+        display: none; border: 0 none; background-color: black; position: relative;
+        transition: opacity 5s ease-in; opacity: 0; filter: blur(0) grayscale(0);
+        margin-top: auto; margin-bottom: auto; z-index: 0;
+        image-rendering: optimizeSpeed; image-rendering: -moz-crisp-edges; image-rendering: -webkit-optimize-contrast;
+        image-rendering: -o-crisp-edges; image-rendering: pixelated; -ms-interpolation-mode: nearest-neighbor;
+      }
+      canvas.active { animation-name: fadeIn; animation-duration: 2s; opacity: 1; }
+      canvas.paused { animation-name: blur; animation-duration: 0.5s; filter: blur(2px) grayscale(1); }
+      canvas.unpaused { animation-name: none; }
+      canvas.animatedSizeTransitions { transition: width 0.3s ease, height 0.3s ease; }
+      @keyframes fadeIn { 0% { opacity: 0; } 100% { opacity: 1; } }
+      @keyframes blur { 0% { filter: blur(0) grayscale(0); } 100% { filter: blur(2px) grayscale(1); } }
+      .spinner {
+        height: 30px; width: 30px; animation: rotation 0.8s linear infinite;
+        border: 5px solid #bdff0040; border-top: 5px solid #bdff00; border-radius: 100%;
+      }
+      div.loading { position: absolute; top: 0; bottom: 0; left: 0; right: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; pointer-events: none; }
+      div.loading > * { padding: 10px; margin: 10px; }
+    </style>
+  </head>
+
+  <body>
+    <canvas class="emscripten" id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+
+    <div class="loading"><div class="spinner" id="spinner"></div></div>
+
+    <!-- ===== Betting shell: sits exactly over the game canvas ===== -->
+    <div id="frame">
+      <div id="hud" class="hidden">
+        <div class="hud-top">
+          <div class="hud-balance"><span class="lbl">BALANCE</span><span id="hud-balance">0</span></div>
+          <div class="hud-stake"><span class="lbl">STAKE</span><span id="hud-stake">0</span></div>
+          <div class="hud-right-spacer"></div>
+        </div>
+        <div class="hud-bottom">
+          <div class="hud-level"><span id="hud-level">BOTTOM</span><span class="hud-dot">•</span><span id="hud-progress" class="hud-progress">0 ledges</span></div>
+          <div class="hud-cashout"><span class="lbl">CASHOUT</span><span id="hud-cashout">UGX 0</span></div>
+        </div>
+      </div>
+
+      <div id="menu" class="overlay">
+        <div class="panel menu-panel">
+          <h1 class="logo">BUN BUN<br>RUSH</h1>
+          <div class="balance-row"><span class="lbl">YOUR BALANCE</span><span id="menu-balance" class="balance">UGX 100,000</span></div>
+          <div class="menu-stats">
+            <div class="menu-stat"><span class="lbl">BEST CLIMB</span><span id="menu-best" class="value">0 ledges</span></div>
+            <div class="menu-stat"><span class="lbl">BEST WIN</span><span id="menu-best-win" class="value">—</span></div>
+          </div>
+          <div class="section-title">CHOOSE YOUR STAKE</div>
+          <div id="stake-grid" class="stake-grid"></div>
+          <div class="section-title">MULTIPLIER LADDER</div>
+          <div id="ladder" class="ladder"></div>
+          <p class="howto">Reach a new zone to lock its multiplier. Cash out at any checkpoint — or push your luck and risk it all.</p>
+          <button id="start-btn" class="primary" type="button" disabled>SELECT A STAKE</button>
+          <p id="broke-note" class="broke-note" hidden>You're out of play money. Reset your balance and keep climbing.</p>
+          <p id="downgrade-note" class="downgrade-note" hidden>Stake lowered to match your balance.</p>
+          <button id="reset-btn" class="secondary" type="button" hidden>RESET BALANCE</button>
+          <div class="demo-badge">DEMO • PLAY MONEY ONLY</div>
+        </div>
+      </div>
+
+      <div id="checkpoint" class="overlay hidden">
+        <div class="panel">
+          <div class="tag">ZONE REACHED</div>
+          <h2 id="cp-level" class="cp-level">BOTTOM</h2>
+          <div id="cp-mult" class="cp-mult">1.25x</div>
+          <div id="cp-value" class="cp-value">UGX 1,250</div>
+          <div id="cp-stars" class="cp-stars"></div>
+          <div id="cp-next" class="cp-next"></div>
+          <div id="cp-timer-wrap" class="cp-timer-wrap">
+            <div id="cp-timer" class="cp-timer">7</div>
+            <div class="cp-timer-track"><div id="cp-timer-bar" class="cp-timer-bar"></div></div>
+            <div class="cp-timer-hint">Auto cash-out at 0</div>
+          </div>
+          <div class="btn-row">
+            <button id="cashout-btn" class="primary" type="button">CASH OUT</button>
+            <button id="continue-btn" class="danger" type="button">CONTINUE</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="result" class="overlay hidden">
+        <div class="panel">
+          <h2 id="res-title" class="res-title">YOU WON</h2>
+          <div id="res-amount" class="res-amount">+UGX 550</div>
+          <div id="res-sub" class="res-sub"></div>
+          <button id="again-btn" class="primary" type="button">PLAY AGAIN</button>
+        </div>
+      </div>
+    </div>
+    <script src="shell.js"></script>
+
+    <script type="text/javascript">
+      const CHANGE_ASPECT_RATIO = true;
+      var manifest = {};
+      var bodyElement = document.getElementsByTagName("body")[0];
+      var spinnerElement = document.getElementById("spinner");
+      var canvasElement = document.getElementById("canvas");
+      var startingHeight, startingWidth, startingAspect;
+
+      var Module = {
+        preRun: [],
+        postRun: [],
+        print: function (text) {
+          if (arguments.length > 1) text = Array.prototype.slice.call(arguments).join(" ");
+          if (typeof text === "string") {
+            if (text.indexOf("BB|") === 0) { try { window.BBShell.onLine(text); } catch (e) { console.error(e); } return; }
+            if (text.indexOf("bb_") >= 0) return;               // runner logs every save-path lookup of the command files
+          }
+          if (text === "Entering main loop.") { ensureAspectRatio(); }
+        },
+        printErr: function (text) {
+          if (arguments.length > 1) text = Array.prototype.slice.call(arguments).join(" ");
+          if (typeof text === "string" && text.indexOf("bb_") >= 0) return;
+          console.error(text);
+        },
+        canvas: (function () { return document.getElementById("canvas"); })(),
+        setStatus: function (text) {
+          if (!text) { spinnerElement.style.display = "none"; canvasElement.style.display = "block"; }
+        },
+        totalDependencies: 0,
+        monitorRunDependencies: function (left) {
+          this.totalDependencies = Math.max(this.totalDependencies, left);
+          Module.setStatus(left ? "Preparing... (" + (this.totalDependencies - left) + "/" + this.totalDependencies + ")" : "All downloads complete.");
+        },
+      };
+
+      window.onerror = function (event) { console.error("Error encountered: " + event); };
+
+      /* ---------- Opera GX / GameMaker shell globals (unchanged from the original export) ---------- */
+      var g_pWadLoadCallback = undefined;
+      function setWadLoadCallback(_wadLoadCallback) { g_pWadLoadCallback = _wadLoadCallback; }
+      var g_pAddAsyncMethod = -1;
+      function setAddAsyncMethod(asyncMethod) { g_pAddAsyncMethod = asyncMethod; }
+      var g_pJSExceptionHandler = undefined;
+      function setJSExceptionHandler(exceptionHandler) { if (typeof exceptionHandler == "function") { g_pJSExceptionHandler = exceptionHandler; } }
+      function hasJSExceptionHandler() { return (g_pJSExceptionHandler != undefined) && (typeof g_pJSExceptionHandler == "function"); }
+      function doJSExceptionHandler(exceptionJSON) {
+        if (typeof g_pJSExceptionHandler == "function") { g_pJSExceptionHandler(JSON.parse(exceptionJSON)); }
+      }
+      function manifestFiles() { return manifest.manifestFiles.join(";"); }
+      function manifestFilesMD5() { return manifest.manifestFilesMD5; }
+      function onFirstFrameRendered() {}
+      function onGameSetWindowSize(width, height) {
+        if (startingHeight === undefined && startingWidth === undefined) {
+          startingHeight = height; startingWidth = width; startingAspect = startingWidth / startingHeight;
+        }
+      }
+      function triggerAd(adId, _b, _a, _d, _v, _done) { if (typeof triggerAdPostfix === "function") triggerAdPostfix(); }
+      function triggerPayment(itemId, _cb) { if (typeof triggerPaymentPostfix === "function") triggerPaymentPostfix(); }
+      var gxc_request_room = function () {}; var gxc_join_room = function () {}; var gxc_set_player_status = function () {};
+      var gxc_report_status = function () {}; var gxc_get_player_info = function () {}; var gxc_set_room_info = function () {};
+      var gxc_receive_chat_message = function () {}; var gxc_start_movie_recording = function () {}; var gxc_stop_movie_recording = function () {};
+      var gxc_pause_movie_recording = function () {}; var gxc_resume_movie_recording = function () {};
+      var report_stats = function () {}; var wallpaper_init_config_controls = function () {};
+      var webtransport_set_relay = function () {}; var webtransport_destroy = function () {}; var webtransport_send = function () {}; var webtransport_receive = function () {};
+
+      function ensureAspectRatio() {
+        if (canvasElement === undefined || !CHANGE_ASPECT_RATIO) return;
+        if (startingHeight === undefined && startingWidth === undefined) return;
+        canvasElement.classList.add("active");
+        const maxWidth = window.innerWidth, maxHeight = window.innerHeight;
+        var newHeight, newWidth;
+        if (startingHeight / maxHeight > startingWidth / maxWidth) { newHeight = maxHeight; newWidth = newHeight * startingAspect; }
+        else { newWidth = maxWidth; newHeight = newWidth / startingAspect; }
+        canvasElement.style.height = newHeight + "px";
+        canvasElement.style.width = newWidth + "px";
+      }
+
+      // ---- BB shell: never auto-enter fullscreen (the runner's own fullscreen call
+      // triggers the browser's "use back button to exit full screen" overlay). -----
+      (function neuterFullscreen() {
+        const blank = function () { return; };
+        try {
+          if (window.oprt) { window.oprt.enterFullscreen = function () {}; window.oprt.exitFullscreen = function () {}; }
+        } catch (e) {}
+        try { Element.prototype.requestFullscreen = blank; } catch (e) {}
+        try { Element.prototype.webkitRequestFullscreen = blank; } catch (e) {}
+        try { document.cancelFullScreen = function () {}; } catch (e) {}
+        try { document.webkitCancelFullScreen = function () {}; } catch (e) {}
+      })();
+      // ---- BB shell: also capture any line that arrives through console.log, not just
+      // Module.print (the game's show_debug_message may route there). ----
+      (function captureLog() {
+        const orig = console.log;
+        console.log = function () {
+          try {
+            var txt = Array.prototype.slice.call(arguments).join(" ");
+            if (typeof txt === "string" && txt.indexOf("BB|") === 0) {
+              try { window.BBShell && window.BBShell.onLine(txt); return; } catch (e) {}
+            }
+          } catch (e) {}
+          return orig.apply(console, arguments);
+        };
+      })();
+
+      function loadGame() {
+        fetch("runner.json").then((response) => {
+          response.json().then((data) => {
+            manifest = data;
+            let runnerScript = document.createElement("script");
+            runnerScript.src = "runner.js"; runnerScript.async = true;
+            document.head.appendChild(runnerScript);
+          });
+        });
+      }
+
+      const resizeObserver = new ResizeObserver(() => {
+        window.requestAnimationFrame(ensureAspectRatio);
+        setTimeout(() => window.requestAnimationFrame(ensureAspectRatio), 100);
+      });
+      resizeObserver.observe(document.body);
+
+      if (/Android|iPhone|iPod/i.test(navigator.userAgent)) {
+        bodyElement.className = "scrollingDisabled";
+        canvasElement.classList.add("animatedSizeTransitions");
+      }
+      loadGame();
+    </script>
+  </body>
+</html>
