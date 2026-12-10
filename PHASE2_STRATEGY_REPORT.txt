@@ -6,162 +6,172 @@ Repo      : WEFAFA256/bunbun-rush
 Owner     : WEFAFA256 (admin)
 Branch    : phase2/strategy-report  (merged to main via Pull Request)
 Created   : 2026-12-10
-Version   : v0.4 (SKILL-DOMINANT correction; skill-proof RTP model; deep math)
+Version   : v0.5 (ENGINE-VERIFIED: mechanics read from game.unx + shell.js)
 Maintainer: AshnaAI (Ashna-X1), for the project owner
-Status    : DRAFT - the RTP/skill fork (Section 8) is THE decision blocking build.
+Status    : DRAFT - the pricing-policy decision (Section 8) blocks the build.
 
 Changelog
   2026-12-10  v0.1  Initial report. Baseline verified. House-edge model + MC check.
   2026-12-10  v0.2  Naming narrowed; RTP explained; SOLO confirmed; money/stack.
   2026-12-10  v0.3  NAME LOCKED = MATETA. Deep RTP: ladder start, session edge,
                     max-win cap, hazard sensitivity. Option B explained.
-  2026-12-10  v0.4  MAJOR: player ACTIVELY JUMPS -> survival is SKILL-dependent.
-                    Old "clean RTP" formula no longer holds. New skill+random
-                    model (model3.py / model4.py, MC validated). Overround vs
-                    edge vs house profit defined. Progressive/random difficulty
-                    menu. Option B DROPPED (screen is 100% occupied). Payment +
-                    stack discussions DEFERRED by owner. Fork: Path1 vs Path2.
+  2026-12-10  v0.4  SKILL-DOMINANT correction; skill-proof RTP model; overround
+                    vs edge vs profit; Option B dropped (screen occupied).
+  2026-12-10  v0.5  OWNER CHALLENGED OUR GROUNDING -> engine was CLONED AND READ.
+                    Verified real mechanics from game.unx (obj_bunny, obj_ledge,
+                    breaking ledges, gold ledges, segment zones) and shell.js
+                    (the jump is a HOLD). Corrected earlier "Crash" framing.
+                    Flagged missing tools/ bridge sources. Math re-anchored.
 
 --------------------------------------------------------------------------------
-0. BASELINE (VERIFIED, PHASE 1 DONE)
+0. BASELINE + HOW WE VERIFIED IT (v0.5)
 --------------------------------------------------------------------------------
-Original Run Bun Bun Run GameMaker HTML5 export (runner.js/runner.wasm/
-runner.data/game.unx), untouched except a bridge in game.unx
-(tools/bridge.gml -> obj_gameControl Step_0). Betting shell = shell.js +
-shell.css + overlay in index.html.
-Bridge (unchanged):
-  Game -> shell: show_debug_message("BB|...") -> Module.print -> onLine
-     (BB|ready, BB|play, BB|land|<score>|<zone>, BB|dead|..., BB|ack)
-  Shell -> game: writes /_savedata/bb_<cmd>; game polls each 3 frames, acks
-     (freeze, resume, reset, heal).
-MODE (confirmed): SOLO, own battle per device. No PvP.
+Phase 1 shipped and stable: the ORIGINAL Run Bun Bun Run GameMaker HTML5 export
+(runner.js / runner.wasm / runner.data / game.unx) + a betting shell (shell.js /
+shell.css / overlay in index.html). One bridge patch lives inside game.unx.
+
+METHOD (this version is grounded in the actual code, not the README):
+  - Cloned the repo and inspected source directly.
+  - Read game.unx strings: bridge events and engine objects/variables.
+  - Read shell.js end-to-end: protocol parser + run lifecycle.
+  - Verified game.unx md5 == runner.json manifestFilesMD5[4] = d2d2afe5...
+    (binary is intact and matches the manifest).
+
+BRIDGE PROTOCOL (recovered from game.unx because tools/ is missing in the repo):
+  Game -> shell (via show_debug_message -> Module.print -> onLine):
+     BB|ready                title loaded
+     BB|play                 a run is live (game state 3)
+     BB|land|<score>|<zone>  bunny landed; zone 0..5
+     BB|dead|<score>         game state 4 (lava / fell)
+     BB|ack|<cmd>|s..i..v..  command ack (bridge v2 rich ack: state/imgSpeed/vis)
+  Shell -> game (file dropped in /_savedata/, game polls every 3 frames):
+     freeze, resume, reset, heal   (see Section 4 mechanics note)
+
+REPO GAPS FOUND (action items):
+  G1 tools/ DOES NOT EXIST in the repo, but README.md instructs re-applying
+     tools/bridge.gml + tools/bb_patch.csx + test_*.gml. The bridge SOURCE is
+     missing -> the patch cannot be re-applied or reviewed. ADD tools/ ASAP
+     (this is also what blocked a precise dry-run: we recovered the protocol from
+     the compiled binary instead).
+  G2 README says "no collectible stars" but game.unx contains obj_wireframeStars
+     and obj_operaStars. Reconcile the README with the engine (are stars purely
+     decorative, or scoring?) - confirm before designing around them.
 
 --------------------------------------------------------------------------------
 1. NAME  ->  LOCKED: MATETA
 --------------------------------------------------------------------------------
-Owner decision: the game is MATETA. "Bun Bun Rush" = internal codename only.
-"Rugged" = candidate tagline. Pre-launch: trademark search (UG/ARIPO + app
-stores) + domain + social handles + confirm no negative local meaning.
-Repo rename to "mateta" = later, separate step (preserve history).
+The game is MATETA. "Bun Bun Rush" = internal codename only. "Rugged" = candidate
+tagline. Pre-launch: trademark search (UG/ARIPO + app stores), domain + socials,
+confirm no negative local meaning. Repo rename to "mateta" = later step.
 
 --------------------------------------------------------------------------------
-2. THE CORE DESIGN TRUTH (v0.4 - THE HOOK)
+2. HOW THE GAME IS ACTUALLY PLAYED  (v0.5 - ENGINE-VERIFIED)
 --------------------------------------------------------------------------------
-Owner statement: "PLAYERS DON'T JUST WATCH AND HOPE TO GET LUCKY - THEY HAVE TO
-ACTUALLY PLAY THE GAME AND EARN THE MONEY THEMSELVES. THAT IS THE HOOK."
-=> Mateta is a SKILL-BASED gambling game, not a pure chance slot.
-=> The player is 100% occupied jumping the bunny. There is NO room for a second
-   on-screen action -> OPTION B (live bonus button) is DROPPED as impractical.
+  THE INPUT IS A HOLD. The player PRESSES AND HOLDS to charge/aim a jump, then
+  RELEASES; the bunny jumps and either lands on the next ledge or falls.
+  Evidence: shell.js comment - the runner "keeps thinking the jump is HELD" if a
+  release is swallowed ("the bunny hops once and freezes mid-jump"). So the
+  control is hold-based, and the HOLD/RELEASE timing + distance is the SKILL.
 
-CONSEQUENCE FOR THE MATH (v0.4 core finding):
-  Survival is no longer fixed. It depends on PLAYER SKILL.
-  Old model (v0.3):  S(n) = product of (1 - h_i)                 [chance only]
-  New model (v0.4):  S(n) = product of (1 - h_skill_i)(1 - h_rand_i)
-  => RTP stops being a constant. It becomes a FUNCTION OF WHO IS PLAYING.
-  => Pricing the ladder for the "average" player lets strong players extract a
-     massive profit. This is THE central Phase-2 math problem.
+  ENGINE FACTS (from game.unx strings):
+   - obj_bunny (the player), obj_ledge (the platforms).
+   - LEDGES CAN BREAK: ledgeBreakTime, ledgeBreaking, ledgeBroken, ledgeShake*
+     -> there is already TIME PRESSURE / breakaway platforms in the engine.
+   - GOLD LEDGES exist: goldLedgeAnimate.
+   - Zones are SEGMENT-based: areaBottom / areaPurple / areaCloud / areaSpace /
+     areaWireframe, with segmentLedgeList + segmentLedgeNumberPrevious/Next
+     (zones change by segment index, so the score at a zone boundary differs per
+     run - matches README).
+   - Zen/other: obj_wireframeStars, obj_operaStars (see gap G2).
+  => CORRECTION: this is NOT a Crash-style "watch and cash out" game. The player
+     actively PLAYS (holds/aims/releases jumps, contends with breaking platforms).
+     The earlier "Crash/cash-out climb" framing is retracted.
 
---------------------------------------------------------------------------------
-3. CORE MECHANICS (v0.4)
---------------------------------------------------------------------------------
-P1 RANDOMISED, PROGRESSIVE DIFFICULTY - see Section 4 menu (moving ledges,
-   sudden-death RNG ramp, tightening jump window, cursed ledges). This is the
-   owner's "put players on edge mid-play" ask.
-P2 SKILL - DEFINED BY THE NATURE OF THE GAME:
-   OPTION A (passive, cash-out only)     : DROPPED - game is not passive.
-   OPTION B (live on-screen bonus button): DROPPED - screen 100% occupied.
-   THE REALITY: the jumping IS the skill. Skill shows up as (i) how far you get
-   per stake, (ii) how fast you climb. There is no separate "skill button".
-P3 VARIABLE LANDING: normal / GOLDEN (+bonus) / CURSED (next hazard x2).
-P4 META-PROGRESSION: skins, trails, a growing "bank" (retention, not odds).
-P5 NEAR-MISS FEEDBACK: honest, never faked ("adrenaline").
+  => Why previous "Option B (2nd skill button)" was WRONG to even propose: the
+     player's hands/screen are fully occupied with the hold-jump. The SKILL IS
+     THE JUMP. No extra button is needed or possible.
 
 --------------------------------------------------------------------------------
-4. THE MATH, STEP BY STEP (v0.4)
+3. WHERE THE DIFFICULTY COMES FROM (existing + proposed)
 --------------------------------------------------------------------------------
-A) RTP / HOUSE EDGE / OVERROUND / HOUSE PROFIT - DEFINITIONS
-   - RTP = share of all staked money returned to players long-run.
-   - HOUSE EDGE = 1 - RTP (e.g. RTP 96% -> edge 4%).
-   - OVERROUND = for one bet with mutually-exclusive outcomes,
-       sum(1/decimal_odds) - 1 = the margin baked into the odds.
-       Example ("More" side-bet: will the next ledge hold?): true 2.00/2.00 ->
-       offered 1.90/1.90 -> overround = 1/1.90 + 1/1.90 - 1 = 5.3%.
-       In Mateta's main ladder, overround == house edge == 4%.
-   - HOUSE PROFIT = turnover x edge = stake x runs x (1 - RTP).
-       Illustration @4% edge:
-         20,000 runs/day x UGX 1,000 = UGX   800,000/day (~24,000,000/month)
-         50,000 runs/day x UGX 1,000 = UGX 2,000,000/day (~60,000,000/month)
-
-B) THE SKILL+CHANCE SURVIVAL MODEL (model3.py)
-   Per ledge i:  h_i = a_i*(1 - q) + c_i
-     q   = player skill (0 = cannot play ... 1 = perfect)
-     a_i = skillable hazard (a bad jump can kill you; dodged by skill)
-     c_i = unavoidable random hazard (RNG; cannot be dodged)
-   Survival to ledge n: S(q,n) = product_{i<=n} (1 - a_i(1-q))(1 - c_i)
-   Ladder: M(n) = RTP / S(ref,n)
-   Actual RTP: RTP(q,n) = RTP * S(q,n) / S(ref,n)
-
-C) WHY A FIXED LADDER IS NOT ENOUGH (the leak)
-   If we price on the AVERAGE player (q=0.5), strong players exceed 100% RTP:
-     cash-out @ CLOUDS20 : elite RTP 175%  (house LEAKS 75%)
-     cash-out @ SPACE25  : elite RTP 225%
-     cash-out @ OPERA40  : elite RTP 610%  (elite PROFITS +510%)
-   -> Pricing on the average player is a HOUSE HEMORRHAGE against skilled users.
-
-D) THE TWO PRICING POLICIES
-   POLICY 1 (fixed, transparent): price M(n)=RTP/S(ref,n) on a HIGH reference
-     skill (75th-90th percentile). House safe except vs the very best; casuals
-     still get a decent RTP. Add a hard MAX-WIN CAP (bounded liability).
-   POLICY 2 (adaptive, disclosed): track each player's clear-rate q_hat online
-     and nudge their multiplier so all players converge to ~RTP. Powerful, but
-     MUST be disclosed (same bet / different odds per person looks like rigging).
-   RECOMMENDATION: Policy 1 live + Policy 2 as a disclosed background smoother +
-   a sudden-death RNG ramp deep (no human can dodge everything forever).
-
-E) RECONCILED DIFFICULTY SHAPE (model4.py): skill leads EARLY, luck dominates DEEP
-   Rationale: agency is the hook in the shallow zones (player feels in control);
-   late zones inject unavoidable randomness so the house stays safe - honestly,
-   not by rigging a near-miss.
-   Priced on ELITE (house-safe ladder):
-     ledge 5  -> ladder x1.01   (skill-band across players ~44pp)
-     ledge 10 -> ladder x1.11   (~65pp)
-     ledge 20 -> ladder x1.62   (~82pp)
-     ledge 30 -> ladder x2.96   (~87pp)
-     ledge 40 -> ladder x6.82   (~89pp)
-   NOTE: pricing purely on elite makes weak players' RTP very low -> a middle
-   reference (good player) + liability cap + dynamic smoothing is the balanced
-   landing. Exact reference = OWNER DECISION (Section 8).
+ALREADY IN THE ENGINE:
+  - Precise hold/aim/release jump (skill).
+  - Breaking ledges (time pressure) - ledgeBreakTime.
+  - Lava death + zone-by-segment progression (6 real zones).
+PROPOSED LAYERS (progressive + random "on edge" feel the owner asked for):
+  P1 Tightening jump window / smaller landing tolerance with depth (skill).
+  P2 Shorter ledgeBreakTime deep in the run (time pressure) (skill+random).
+  P3 Sudden-death RNG: an unavoidable slip chance rising late (random) so no
+     human can dodge forever - protects the house honestly, never a faked miss.
+  P4 Variable landings: GOLD ledge (+bonus) / CURSED ledge (shorter break time).
+  P5 Meta-progression (skins, trails, a growing "bank") - retention, not odds.
+RECOMMENDATION: lean on P1+P2 (skill) early, ramp P3 (random) late. That keeps
+"players earn it" as the hook while the house stays safe.
 
 --------------------------------------------------------------------------------
-5. TECH STACK  (deferred by owner v0.4 - previously agreed Go + TS + Python)
+4. THE HOUSE-EDGE MATH (v0.5) - re-anchored to the real mechanics
 --------------------------------------------------------------------------------
-Kept for reference; owner paused the decision to focus on RTP.
-  CLIENT: keep the GameMaker HTML5 export (tune game.unx/shell, no rewrite).
-  SHELL/UI: TypeScript.  SERVER: Go.  QUANT: Python.  RUST: optional later.
-  DB: PostgreSQL (append-only ledger). Redis: live session state.
-SOLO ARCHITECTURE: no PvP; server authoritative only for per-run RNG + wallet.
+A) DEFINITIONS
+   - RTP = share of all staked money returned long-run; HOUSE EDGE = 1 - RTP.
+   - OVERROUND = sum(1/decimal_odds) - 1 over mutually-exclusive outcomes (odds
+     margin). Example (next-ledge-holds side bet): true 2.00/2.00 -> offered
+     1.90/1.90 -> overround 5.3%. Main ladder: overround == edge == target.
+   - HOUSE PROFIT = turnover x edge = stake x runs x (1 - RTP). @4% edge:
+       20,000 runs/day x UGX 1,000 = UGX 800,000/day (~24m/month)
+       50,000 runs/day x UGX 1,000 = UGX 2,000,000/day (~60m/month)
+
+B) WHY SKILL BREAKS A FIXED RTP (the central problem)
+   Survival depends on the PLAYER's jump skill:
+     S(q,n) = prod_{i<=n} (1 - h_skill_i(q)) * (1 - h_rand_i)
+   where q = skill (0 = cannot play ... 1 = perfect), h_skill = dodgeable (bad
+   hold/jump), h_rand = unavoidable (breaking/random). With ladder M(n) =
+   RTP/S(ref,n), a player's actual return = RTP * S(q,n)/S(ref,n).
+   If ref = the AVERAGE player, strong players exceed 100% RTP:
+     cash-out @ CLOUDS20: elite RTP ~175% ; @ SPACE25 ~225% ; @ OPERA40 ~610%.
+   => Pricing for the average player is a HOUSE HEMORRHAGE against skilled users.
+
+C) PRICING POLICIES
+   POLICY 1 (fixed, transparent): price on a HIGH reference skill (75-90th pct)
+     + a hard MAX-WIN CAP (bounded liability). Casuals still get a usable RTP.
+   POLICY 2 (adaptive, DISCLOSED): track each player's clear-rate q_hat online
+     and nudge their multiplier toward ~RTP. Powerful but must be disclosed
+     (same bet / different odds looks like rigging).
+   RECOMMENDED: Policy 1 live + Policy 2 as a disclosed smoother + late RNG ramp.
+
+D) RECONCILED DIFFICULTY SHAPE (model4.py): skill leads early, luck dominates deep
+     ledge 5 -> x1.01 ; ledge 10 -> x1.11 ; ledge 20 -> x1.62 ; ledge 30 -> x2.96 ;
+     ledge 40 -> x6.82   (priced on elite; skill-band grows ~44pp -> ~89pp)
+   A middle reference (good player) + cap + smoothing is the balanced landing.
+   NOTE: current ladder in shell.js is a flat design stub
+     (BOTTOM 1x ... WIREFRAME 4.5x, OPERA 7x) - NOT the modelled RTP ladder.
+
+E) ALSO OPEN FROM v0.3: ladder START (first rung paid 0.97x <1.00x - bad UX).
+
+--------------------------------------------------------------------------------
+5. TECH STACK  (Go + TypeScript + Python; owner deferred to focus on RTP)
+--------------------------------------------------------------------------------
+  CLIENT: keep the GameMaker HTML5 export; tune game.unx/shell, no rewrite.
+  SHELL/UI: TypeScript.  SERVER: Go (RNG/wallet/commit-reveal).  QUANT: Python.
+  RUST: optional later.  C++: not needed.  DB: PostgreSQL ledger + Redis sessions.
+  SOLO ARCHITECTURE: no PvP; server authoritative only for per-run RNG + wallet;
+  plain HTTPS is enough. Add telemetry capture of BB|land/BB|dead for real h.
 
 --------------------------------------------------------------------------------
 6. MONEY, COMPLIANCE & RESPONSIBLE GAMING  (payment discussion deferred)
 --------------------------------------------------------------------------------
-Real-money via DIRECT MTN + Airtel mobile money is the owner's plan (after clean
-dev). Self-integration + holding player funds needs a gaming licence + a PSP
-arrangement (MTN MoMo Open API / Airtel Africa API via a licensed aggregator).
-Build the wallet as an APPEND-ONLY LEDGER now; put payments behind a
-PaymentsProvider interface. Licence: Uganda NLGRA. 18+ KYC, published RTP, limits,
-self-exclusion, provable fairness (commit-reveal), immutable logs.
-CRITICAL (v0.4): if Mateta is SKILL-DOMINANT (Path 2, Section 8) it may fall under
-a skill-gaming/esports licence class rather than a pure chance licence - a
-DIFFERENT regulator conversation. Confirm before building payments.
-NOTE: signposting only - get legal + PSP counsel pre-launch.
+Real money: direct MTN + Airtel via a licensed PSP/aggregator; append-only ledger;
+PaymentsProvider interface. Licence: Uganda NLGRA; 18+ KYC; published RTP; limits;
+self-exclusion; provable fairness (commit-reveal); immutable logs.
+CRITICAL: a SKILL-DOMINANT game may be a skill-gaming/esports licence class (see
+Path 2, Section 8) - a different regulator conversation. Confirm pre-build.
 
 --------------------------------------------------------------------------------
 7. DECISIONS LOG
 --------------------------------------------------------------------------------
   D1 NAME   : LOCKED = MATETA (Rugged = tagline). Trademark search pending.
   D2 MODE   : LOCKED = solo, own battle per device.
-  D3 HOOK   : LOCKED = players ACTIVELY JUMP -> skill-based gambling.
-  D4 OPTION B (live skill button): DROPPED (screen 100% occupied).
+  D3 HOOK   : LOCKED = players ACTIVELY JUMP (hold/aim/release) -> skill-based.
+  D4 OPTION B (2nd skill button): DROPPED - impossible; the hold IS the skill.
   D5 MONEY  : play-money through clean dev; then MTN/Airtel via PSP (deferred).
   D6 STACK  : Go + TS + Python (proposed; owner deferred to focus on RTP).
   D7 TEAM   : solo owner + AshnaAI.
@@ -169,31 +179,26 @@ NOTE: signposting only - get legal + PSP counsel pre-launch.
 --------------------------------------------------------------------------------
 8. OPEN QUESTIONS  (blocking build)
 --------------------------------------------------------------------------------
-  Q1 SKILL/CHANCE FORK - THE decision:
-     PATH 1 (chance-dominant): RNG decides most ledges; skill = thin edge. RTP
-        near-constant; simplest licence (basically a slot); skill matters less.
-     PATH 2 (skill-dominant) : skill decides most ledges (what the owner
-        described). Skill-based gambling; esports-style licence; heavier
-        compliance; RTP is a function of skill.
-     -> OWNER MUST PICK. Recommendation: PATH 2, with house protection below.
-  Q2 PRICING REFERENCE: price the ladder on average / good / elite player?
-  Q3 LIABILITY CAP: uncapped, or a max-win (e.g. x15)?
-  Q4 ADAPTIVE PRICING: allowed (per-player dynamic), or must odds be identical
-     for everyone?
-  Q5 RTP TARGET: confirm 96% / 4% edge.
-  Q6 LADDER START: shift so the first cashable rung >= 1.00x, or lock cash-out
-     until 1.00x? (from v0.3, still open.)
+  Q1 PRICING REFERENCE: price the ladder on average / good / elite player?
+  Q2 LIABILITY CAP: uncapped, or a max-win (e.g. x15)?
+  Q3 ADAPTIVE PRICING: allowed (per-player), or identical odds for everyone?
+  Q4 RTP TARGET: confirm 96% / 4% edge?
+  Q5 LADDER START: shift so first cashable rung >= 1.00x, or lock cash-out <1.00x?
+  Q6 PATH: confirm skill-dominant (Path 2) and accept the esports-licence route.
+  (Q-extra) Confirm the exact hold-charge model (time->distance curve) so h_skill
+  is modelled correctly - needs obj_bunny's charge logic (decompile or owner).
 
 --------------------------------------------------------------------------------
 9. NEXT STEPS
 --------------------------------------------------------------------------------
-  S1 OWNER answers Q1-Q4 (the fork + pricing policy). This unblocks everything.
-  S2 Capture BB|land/BB|dead + per-player skill telemetry -> fit a_i, c_i, q.
-  S3 Build the skill-proof ladder + liability cap in Python (model4.py -> v0.5).
-  S4 Prototype the TS shell state machine behind a feature flag (engine untouched).
-  S5 Go fairness/RNG + wallet (commit-reveal, append-only ledger).
-  S6 Keep the GameMaker export; Strangler Fig for any deep change.
+  S1 OWNER answers Q1-Q6. Unblocks the build.
+  S2 Add the missing tools/ (bridge.gml + bb_patch.csx + test files) to the repo.
+  S3 Capture BB|land/BB|dead telemetry -> fit h_skill, h_rand, q in Python.
+  S4 Build the skill-proof ladder + cap in Python (model4.py -> v0.6).
+  S5 TS shell state machine behind a feature flag (engine untouched).
+  S6 Go fairness/RNG + wallet (commit-reveal, append-only ledger).
+  S7 Keep the GameMaker export; Strangler Fig for any deep change.
 
 --------------------------------------------------------------------------------
-END OF v0.4 - update this file after each discussion.
+END OF v0.5 - update this file after each discussion.
 ================================================================================
