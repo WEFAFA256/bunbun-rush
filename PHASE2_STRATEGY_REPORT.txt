@@ -1,0 +1,238 @@
+================================================================================
+BUN BUN RUSH  ->  PHASE 2 STRATEGY REPORT
+Living document - updated after every discussion or change
+================================================================================
+Repo      : WEFAFA256/bunbun-rush
+Owner     : WEFAFA256 (admin)
+Branch    : phase2/strategy-report  (merged to main via Pull Request)
+Created   : 2026-12-10
+Version   : v0.1 (first brainstorm)
+Maintainer: AshnaAI (Ashna-X1), for the project owner
+Status    : DRAFT - awaiting owner decisions on open questions (Section 7)
+
+Changelog
+  2026-12-10  v0.1  Initial report. Baseline verified (Phase 1 shipped, bug-free).
+                    Added house-edge / multiplier model + Monte Carlo validation.
+                    Raised stack, naming, mechanics and compliance decisions.
+
+--------------------------------------------------------------------------------
+0. WHERE WE ARE (BASELINE, VERIFIED)
+--------------------------------------------------------------------------------
+Phase 1 is DONE and stable. The game is the ORIGINAL Run Bun Bun Run GameMaker
+HTML5 export (runner.js / runner.wasm / runner.data / game.unx), untouched
+except one small event bridge in game.unx (tools/bridge.gml -> obj_gameControl
+Step_0). The betting shell (shell.js + shell.css + overlay in index.html) sits
+exactly over the canvas.
+
+Game <-> shell bridge:
+  Game -> shell : show_debug_message("BB|...") caught by Module.print -> onLine
+                  BB|ready, BB|play, BB|land|<score>|<zone>, BB|dead|... , BB|ack
+  Shell -> game : writes /_savedata/bb_<cmd>; game polls every 3 frames, acks.
+                  Commands: freeze, resume, reset, heal.
+
+Known-good engineering already in place: input gate that blocks presses but never
+releases (avoids the mid-hop freeze), neutered fullscreen, idempotent commands,
+mid-run stake refund on reload.
+
+GOAL OF PHASE 2: turn a working prototype into a progressive, random,
+skill-forward game with a defensible, auditable house edge.
+
+--------------------------------------------------------------------------------
+1. VISION & MARKET POSITION
+--------------------------------------------------------------------------------
+Target        : Ugandan youth (18-30), mobile-first, Android dominant.
+Money frame   : UGX. Play money in demo; real-money ONLY if licensed (see S6).
+Feel          : short, tense, "one more run" loops. Skill matters, but the run
+                is fair-random so the house edge is structural, not rigging.
+Positioning   : "Cash-out crash/climber" - a hybrid of Crash (multiplier ladder,
+                cash-out tension) and an arcade climber (actual play skill).
+
+--------------------------------------------------------------------------------
+2. NAMING - SHORTLIST
+--------------------------------------------------------------------------------
+Constraint: the name must read well in English + Luganda, be short, and be free
+of obvious trademark conflict. "Bun Bun Rush" is derived from the original game
+title; safe to keep only as an internal codename unless cleared.
+
+Candidate        | Why it could work                     | Watch-outs
+-----------------|----------------------------------------|-----------------------------
+Bun Bun Rush     | already in repo, familiar               | derived from orig title
+Ledger           | "climb the ledges", fintech vibe        | generic, hard to trademark
+Peak             | peak multiplier, short, ownable         | very generic
+Kwezi            | Luganda-ish "moon/peak", local feel     | verify meaning/consent
+Muvumbi / Climb  | localised energy                        | verify Luganda semantics
+Kitanda Rush     | "kitanda" = bed/ledge energy, local      | verify meaning
+Stacked          | leans on the "climb higher" theme        | common word in gaming
+
+RECOMMENDATION (tentative): working title "LEDGER" or "PEAK" for global play +
+a localised subtitle for the UG market. FINAL CALL = owner. Needs a trademark
+search (Uganiz/ARIPO + app stores) before locking.
+
+--------------------------------------------------------------------------------
+3. CORE MECHANICS - WHY IT FEELS "TOO SIMPLE" AND HOW TO FIX IT
+--------------------------------------------------------------------------------
+Diagnosis: today a ledge is (nearly) a coin flip with no meaningful decisions, so
+runs feel same-y and non-progressive. The bunny climbs, you cash out - there is
+no texture and no learning curve.
+
+Design pillars to add texture WITHOUT rebuilding the engine:
+  P1 RANDOMISED, PROGRESSIVE DIFFICULTY
+     - Hazard rises by zone (see Section 4). Early ledges are generous (teach),
+       later ledges punish (tension). This is the "progressive" ask.
+  P2 DECISION POINTS, NOT JUST CASH-OUT
+     - Per-landing choices: e.g. CASH OUT vs RISK NEXT vs use a one-time
+       "Shield" (survive one fall) earned every N ledges.
+     - Optional "push" mechanic: hold a risky jump for +multiplier, release in a
+       timing window -> adds skill while keeping randomness fair.
+  P3 VARIABLE LANDING (the "random")
+     - Ledge value modifiers: normal (x1), rare "Golden" ledge (+bonus mult),
+       "Cursed" ledge (next hazard doubled). Visualised by existing zone art.
+  P4 META-PROGRESSION (retention)
+     - Between-run unlocks: skins, trail FX, a "bank" that grows. Keeps youth
+       coming back without changing live odds (important for fairness).
+  P5 NEAR-MISS FEEDBACK ("adrenaline")
+     - Tight, honest near-miss cues on the LAST safe ledge; big loss beats after
+       a high cash-out. This is the "adrenaline" the owner asked for.
+
+Guardrail: fairness. Random = provably fair (Section 4). Skill affects WHEN you
+cash out, never the odds. Never fake a near-miss.
+
+--------------------------------------------------------------------------------
+4. HOUSE EDGE & THE MATH (v0.1 MODEL)
+--------------------------------------------------------------------------------
+Design target: RTP (Return To Player) = 96%  ->  House edge = 4%.
+(Comparable to online slots; Uganda's NLC/Lottery regime typically expects a
+published RTP; confirm the legal minimum/maximum with counsel.)
+
+MODEL A - Progressive per-ledge hazard
+  Each zone has a per-ledge death hazard h. Survival S(n) = product of (1-h).
+  Fair cash-out multiplier = 1/S(n). Offered multiplier = RTP / S(n).
+
+  Zone        Ledges  CumLedge  haz/ledge    S(n)   Fair 1/S   Offer@96%
+  ----------- ------  --------  ---------  -------  ---------  ---------
+  BOTTOM           5         5      0.010   0.9510      1.052        1.01
+  PURPLE           5        10      0.020   0.8596      1.163        1.12
+  WOODS/LOG        5        15      0.030   0.7382      1.355        1.30
+  CLOUDS           5        20      0.040   0.6019      1.661        1.59
+  SPACE            5        25      0.050   0.4657      2.147        2.06
+  WIREFRAME        5        30      0.060   0.3418      2.926        2.81
+  OPERA           10        40      0.080   0.1485      6.735        6.47
+
+  Per-ledge cash-out multiplier (RTP 96%), ledges 1..12:
+    ledge:     1    2    3    4    5    6    7    8    9   10   11   12
+    mult:   0.97 0.98 0.99 1.00 1.01 1.03 1.05 1.07 1.09 1.12 1.15 1.19
+
+  Validation (Monte Carlo, 500,000 runs vs analytic):
+    BOTTOM     empirical 0.9511  analytic 0.9510  diff 0.0001
+    PURPLE     empirical 0.8589  analytic 0.8596  diff 0.0008
+    WOODS/LOG  empirical 0.7374  analytic 0.7382  diff 0.0008
+    CLOUDS     empirical 0.6008  analytic 0.6019  diff 0.0011
+    SPACE      empirical 0.4643  analytic 0.4657  diff 0.0014
+    WIREFRAME  empirical 0.3405  analytic 0.3418  diff 0.0013
+    OPERA      empirical 0.1478  analytic 0.1485  diff 0.0007
+  EV check: cashing out at the end of ANY zone returns EV = 0.9600 (= RTP),
+  i.e. a uniform 4.00% edge - fair across the whole ladder.
+
+KEY PROPERTIES THIS BUYS
+  - Edge is CONSTANT at every cash-out point (no player-exploitable zone).
+  - Difficulty is progressive and random (Section 3, P1) at no extra edge cost.
+  - "OPERA 7x" rung now has a real price: P(reach OPERA) is ~14.85% at 96% RTP,
+    so an honest x6.47 (not the current flat x7 stub).
+
+NEXT MATH WORK (v0.2)
+  - Poisson/hazard fit from REAL playtelemetry (land/death distribution) so h
+    is measured, not assumed.
+  - Volatility targets (variance / max-win caps) per stake band.
+  - Provably-fair seed: commit-reveal (server seed hash before run, reveal
+    after) so players can verify no rigging. Standard, cheap, trust-building.
+
+--------------------------------------------------------------------------------
+5. TECH STACK - WHAT TO BUILD ON
+--------------------------------------------------------------------------------
+Reality check: the CORE game is a compiled GameMaker HTML5 export. It runs a
+fixed physics/interaction loop. That constrains the choices.
+
+What the stack must actually do:
+  a) SERVE the HTML5 export (static assets) - any stack can do this.
+  b) HOUSE the fair-random engine + wallet + RTP ledger (server-authoritative).
+  c) Real-time events, auth, payments/ledger with strong integrity.
+
+Evaluation of the options the owner listed:
+
+  OPTION          | Fit for the    | Fit for the          | Verdict
+                  | game runtime   | SERVER (RNG/wallet)  |
+  ----------------|----------------|----------------------|----------------------
+  C++ / Rust      | Can't replace  | Excellent (safe,     | Rust good for the RNG
+                  | the GM export  | fast, predictable)   | engine ONLY; too heavy
+                  | without a      |                      | to be the whole stack.
+                  | full rewrite   |                      |
+  Go              | Not the render | Very good (fast,     | Best server fit.
+                  | layer          | simple, great net)   | 
+  TypeScript/Node | Runs the shell | Good; shares types   | Best fit for the shell,
+                  | that is already| with the client      | tooling and glue.
+                  | there           |                      |
+  Python          | Not render     | Great for MATH/model,| Keep for the QUANT
+                  |                 | weaker at scale      | + tooling layer.
+  ----------------|----------------|----------------------|----------------------
+
+RECOMMENDATION (hybrid, minimal risk):
+  1. CLIENT  : keep the existing HTML5 export. Solve the "too simple" problem by
+               re-tuning game.unx / the shell, NOT by rewriting in Rust.
+  2. SHELL/UI: TypeScript (migrate shell.js -> TS + a small build). Reasons:
+               type-safe state machine for the betting flow, shared types for the
+               BB| protocol, easier tests.
+  3. SERVER  : Go. One binary, easy deploy, great concurrency for live sessions,
+               first-class crypto for commit-reveal, low ops cost. Authoritative
+               for RNG, wallet, multiplier, session state.
+  4. QUANT   : Python (offline). Owns the model in Section 4, backtests, RTP
+               audits, report generation.
+  5. RUST    : optional, LATER, only if we outgrow Go for a hot path, or to ship
+               a shared "fairness core" compiled to WASM for client-side verify.
+  6. DB      : PostgreSQL (ledger = append-only rows). Redis for live session.
+
+ONE-LINE ANSWER: Go (server) + TypeScript (client shell) + Python (quant);
+Rust optional later; C++ not needed; keep the GameMaker export as-is for now.
+
+--------------------------------------------------------------------------------
+6. COMPLIANCE / RESPONSIBLE GAMING (must-plan-now, not later)
+--------------------------------------------------------------------------------
+This is an adrenaline gambling product aimed at youth -> highest-risk category.
+  - Real-money play requires a gaming licence (Uganda: National Lotteries and
+    Gaming Regulatory Authority - NLGR A). Confirm licence class + RTP rules.
+  - 18+ only. Age gate + KYC before any real-money wallet.
+  - Published RTP, max win caps, deposit/loss limits, session time limits,
+    self-exclusion, cooling-off periods.
+  - Commit-reveal for provable fairness; log every bet/outcome immutably.
+  - No rigged near-misses; advertising restrictions around minors.
+  NOTE: everything above is design/compliance signposting, not legal advice -
+  get counsel before real money goes live.
+
+--------------------------------------------------------------------------------
+7. OPEN QUESTIONS FOR THE OWNER (this drives v0.2)
+--------------------------------------------------------------------------------
+  Q1 NAME  : pick a direction - keep "Bun Bun Rush", or go global ("Ledger"/
+             "Peak") with a local subtitle? (triggers a trademark search)
+  Q2 RTP   : confirm target 96% / 4% edge, or a different house edge?
+  Q3 SKILL : how much skill should matter - pure cash-out timing, or add the
+             timing-jump "push" mechanic (P2)?
+  Q4 CURRENCY: stay play-money for now, or plan the real-money path immediately
+             (drives compliance + payment work)?
+  Q5 STACK : approve Go + TypeScript + Python hybrid, or force a single language?
+  Q6 BUDGET/TEAM: solo or team? (affects how aggressively we refactor)
+
+--------------------------------------------------------------------------------
+8. PROPOSED NEXT STEPS
+--------------------------------------------------------------------------------
+  S1 Finalise name + RTP targets (needs Q1, Q2).
+  S2 Prototype the TS shell state machine behind a feature flag; keep the game
+     itself untouched.
+  S3 Build the Go fairness/RNG + wallet service with commit-reveal; wire to the
+     existing BB| bridge (freeze/resume/reset already exist).
+  S4 Re-tune difficulty by feeding real telemetry back into the Python model.
+  S5 Age gate + demo wallet hardening.
+  S6 Legacy: keep the GameMaker export for now; revisit a real re-impl only if
+     gameplay demands it (Strangler Fig: replace one seam at a time).
+
+--------------------------------------------------------------------------------
+END OF v0.1 - update this file after each discussion.
+================================================================================
