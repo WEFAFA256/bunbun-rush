@@ -124,6 +124,7 @@
   const events = [];                       // rolling log of the game's BB| lines (debugging aid)
   function onLine(text) {
     events.push(text); if (events.length > 300) events.shift();
+    lastEventAt = performance.now();         // heartbeat: the game just spoke
     const p = text.split('|');            // BB|kind|a|b
     const kind = p[1];
     if (kind === 'ack') {
@@ -324,6 +325,45 @@
   $('continue-btn').addEventListener('click', continueRun);
   $('again-btn').addEventListener('click', playAgain);
   $('reset-btn').addEventListener('click', resetBalance);
+
+  // ------------------------------------------------------------ diagnostics + self-heal
+  // The mid-jump freeze has survived several plausible fixes, so stop guessing:
+  // (a) surface every BB| event + watchdog state in a tiny on-screen console, and
+  // (b) SELF-HEAL: while a staked run is live and no checkpoint/result is open, if the
+  //     game goes completely silent (no BB| line) for >2s, assume the bunny is stuck
+  //     and hammer 'resume' until the game acks — the watchdog makes this harmless if
+  //     the game is actually fine.
+  let lastEventAt = performance.now();
+  function dbg(msg) {
+    events.push(msg);
+    if (events.length > 300) events.shift();
+    lastEventAt = performance.now();
+  }
+  // every BB| line already flows through onLine -> lastEventAt heartbeat.
+  // On-screen debug console: add ?debug=1 to the URL to see the last events live.
+  if (/[?&]debug=1\b/.test(location.search)) {
+    const dbgEl = document.createElement('pre');
+    dbgEl.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:99999;max-height:32vh;overflow:auto;'
+      + 'margin:0;padding:6px;background:rgba(0,0,0,.82);color:#7fff7f;font:10px/1.35 monospace;'
+      + 'pointer-events:auto;white-space:pre-wrap;border-top:1px solid #0f0';
+    (document.body || document.documentElement).appendChild(dbgEl);
+    setInterval(() => {
+      const snap = window.BBShell && window.BBShell.snapshot;
+      dbgEl.textContent =
+        'live:' + (snap ? snap.live : '?') + ' zone:' + (snap ? snap.level : '?') +
+        ' cp:' + (snap ? snap.checkpointOpen : '?') + ' blocked:' + (snap ? snap.blocked : '?') +
+        ' wd:' + (cmdWatchdog ? watchedCmd : 'off') + '\n' +
+        events.slice(-14).join('\n');
+    }, 400);
+  }
+  setInterval(() => {
+    // self-heal: stuck mid-run with nothing open -> force resume
+    if (live && !checkpointOpen && !resultOpen && !cmdWatchdog &&
+        performance.now() - lastEventAt > 2000) {
+      dbg('SELF-HEAL: no BB| events for >2s while live -> forcing resume');
+      sendUntilAck('resume');
+    }
+  }, 1000);
 
   renderLadder(); renderMenu(); renderHud();
 
