@@ -6,14 +6,17 @@ Repo      : WEFAFA256/bunbun-rush
 Owner     : WEFAFA256 (admin)
 Branch    : phase2/strategy-report  (merged to main via Pull Request)
 Created   : 2026-12-10
-Version   : v0.1 (first brainstorm)
+Version   : v0.2 (owner decisions folded in)
 Maintainer: AshnaAI (Ashna-X1), for the project owner
-Status    : DRAFT - awaiting owner decisions on open questions (Section 7)
+Status    : DRAFT - a few open questions remain (Section 7)
 
 Changelog
-  2026-12-10  v0.1  Initial report. Baseline verified (Phase 1 shipped, bug-free).
-                    Added house-edge / multiplier model + Monte Carlo validation.
-                    Raised stack, naming, mechanics and compliance decisions.
+  2026-12-10  v0.1  Initial report. Baseline verified. House-edge model + MC check.
+  2026-12-10  v0.2  Owner decisions: naming narrowed to Mateta / Rugged; RTP
+                    explained in plain language; confirmed SOLO play (own battle
+                    per device) -> architecture simplified; rea-money plan =
+                    direct MTN / Airtel mobile money after clean dev; stack
+                    (Go + TypeScript + Python) accepted; skill question clarified.
 
 --------------------------------------------------------------------------------
 0. WHERE WE ARE (BASELINE, VERIFIED)
@@ -30,9 +33,9 @@ Game <-> shell bridge:
   Shell -> game : writes /_savedata/bb_<cmd>; game polls every 3 frames, acks.
                   Commands: freeze, resume, reset, heal.
 
-Known-good engineering already in place: input gate that blocks presses but never
-releases (avoids the mid-hop freeze), neutered fullscreen, idempotent commands,
-mid-run stake refund on reload.
+Key product fact (confirmed by owner v0.2): the game is SOLO. Every user on every
+device plays their OWN battle - no PvP, no shared room. This simplifies the
+backend a lot (see Section 5).
 
 GOAL OF PHASE 2: turn a working prototype into a progressive, random,
 skill-forward game with a defensible, auditable house edge.
@@ -41,73 +44,85 @@ skill-forward game with a defensible, auditable house edge.
 1. VISION & MARKET POSITION
 --------------------------------------------------------------------------------
 Target        : Ugandan youth (18-30), mobile-first, Android dominant.
-Money frame   : UGX. Play money in demo; real-money ONLY if licensed (see S6).
-Feel          : short, tense, "one more run" loops. Skill matters, but the run
-                is fair-random so the house edge is structural, not rigging.
-Positioning   : "Cash-out crash/climber" - a hybrid of Crash (multiplier ladder,
-                cash-out tension) and an arcade climber (actual play skill).
+Money frame   : UGX. Play money in demo; real money ONLY after clean dev + a
+                licence (see Section 6).
+Feel          : short, tense, "one more run" loops. Solo climbing battle.
+Positioning   : "Cash-out crash/climber" - Crash-style multiplier ladder (cash-out
+                tension) fused with an arcade climber (real play skill).
 
 --------------------------------------------------------------------------------
-2. NAMING - SHORTLIST
+2. NAMING  (owner shortlist: MATETA vs RUGGED)
 --------------------------------------------------------------------------------
-Constraint: the name must read well in English + Luganda, be short, and be free
-of obvious trademark conflict. "Bun Bun Rush" is derived from the original game
-title; safe to keep only as an internal codename unless cleared.
+Criteria: short, memorable, easy to say in English + Luganda, legally ownable
+(trademark), app-store friendly, no obvious conflict.
 
-Candidate        | Why it could work                     | Watch-outs
------------------|----------------------------------------|-----------------------------
-Bun Bun Rush     | already in repo, familiar               | derived from orig title
-Ledger           | "climb the ledges", fintech vibe        | generic, hard to trademark
-Peak             | peak multiplier, short, ownable         | very generic
-Kwezi            | Luganda-ish "moon/peak", local feel     | verify meaning/consent
-Muvumbi / Climb  | localised energy                        | verify Luganda semantics
-Kitanda Rush     | "kitanda" = bed/ledge energy, local      | verify meaning
-Stacked          | leans on the "climb higher" theme        | common word in gaming
+  MATETA
+    + Distinctive, exotic-but-easy, very brandable, ownable.
+    + Short (3 syllables), works as a wordmark/logo, .com-ish feel.
+    - "Mateta" is also a known football surname (e.g. Jean-Philippe Mateta) ->
+      run a proper trademark + name search (Uganda/ARIPO + app stores).
+    - Meaning not obvious in English -> could add a tagline.
 
-RECOMMENDATION (tentative): working title "LEDGER" or "PEAK" for global play +
-a localised subtitle for the UG market. FINAL CALL = owner. Needs a trademark
-search (Uganiz/ARIPO + app stores) before locking.
+  RUGGED
+    + English word, instantly readable, tough/"survive the climb" vibe.
+    - Generic English word -> VERY hard to trademark / defend.
+    - Common in other games/apps -> poor uniqueness, weak SEO/app-store search.
+
+RECOMMENDATION: MATETA is the stronger brand (ownable, distinctive); treat
+"RUGGED" as a tagline/mode name instead ("Mateta: the rugged climb"). FINAL CALL
+= owner. Before locking either: (a) trademark search UG/ARIPO + app stores,
+(b) domain + social handle availability, (c) confirm no negative local meaning.
 
 --------------------------------------------------------------------------------
 3. CORE MECHANICS - WHY IT FEELS "TOO SIMPLE" AND HOW TO FIX IT
 --------------------------------------------------------------------------------
-Diagnosis: today a ledge is (nearly) a coin flip with no meaningful decisions, so
-runs feel same-y and non-progressive. The bunny climbs, you cash out - there is
-no texture and no learning curve.
+Diagnosis: today a ledge is (nearly) a coin flip with no meaningful decision, so
+runs feel same-y and non-progressive.
 
-Design pillars to add texture WITHOUT rebuilding the engine:
   P1 RANDOMISED, PROGRESSIVE DIFFICULTY
-     - Hazard rises by zone (see Section 4). Early ledges are generous (teach),
-       later ledges punish (tension). This is the "progressive" ask.
-  P2 DECISION POINTS, NOT JUST CASH-OUT
-     - Per-landing choices: e.g. CASH OUT vs RISK NEXT vs use a one-time
-       "Shield" (survive one fall) earned every N ledges.
-     - Optional "push" mechanic: hold a risky jump for +multiplier, release in a
-       timing window -> adds skill while keeping randomness fair.
-  P3 VARIABLE LANDING (the "random")
-     - Ledge value modifiers: normal (x1), rare "Golden" ledge (+bonus mult),
-       "Cursed" ledge (next hazard doubled). Visualised by existing zone art.
-  P4 META-PROGRESSION (retention)
-     - Between-run unlocks: skins, trail FX, a "bank" that grows. Keeps youth
-       coming back without changing live odds (important for fairness).
-  P5 NEAR-MISS FEEDBACK ("adrenaline")
-     - Tight, honest near-miss cues on the LAST safe ledge; big loss beats after
-       a high cash-out. This is the "adrenaline" the owner asked for.
-
-Guardrail: fairness. Random = provably fair (Section 4). Skill affects WHEN you
-cash out, never the odds. Never fake a near-miss.
+     Hazard rises by zone (Section 4). Early ledges teach; later ledges punish.
+  P2 DECISION POINTS - "SKILL" EXPLAINED (this was the unclear bit)
+     There are two ways "skill" can enter the game. Pick one (or both):
+       OPTION A - PASSIVE SKILL: the only decision is WHEN to cash out.
+                  Randomness alone decides whether each ledge holds. Simplest,
+                  closest to pure gambling; low skill ceiling.
+       OPTION B - ACTIVE SKILL: the player does something with TIMING, e.g. a
+                  well-timed "boost/jump" tap inside a short window earns a
+                  bonus multiplier or a one-time Shield (survive one fall).
+                  Adds real agency + a reason to keep playing, and it can be
+                  built WITHOUT touching core odds.
+     RECOMMENDATION: implement B as an ADD-ON (bonus/shield only). It rewards
+     skill yet leaves the house edge and RNG untouched -> still fair.
+  P3 VARIABLE LANDING ("the random")
+     Ledges can be normal (x1), rare GOLDEN (+bonus mult), or CURSED (next
+     hazard doubled). Visualised with the existing zone art.
+  P4 META-PROGRESSION (retention, not odds)
+     Skins, trail FX, a growing "bank". Keeps players returning.
+  P5 NEAR-MISS FEEDBACK ("adrenaline") - honest, never faked.
 
 --------------------------------------------------------------------------------
-4. HOUSE EDGE & THE MATH (v0.1 MODEL)
+4. HOUSE EDGE & THE MATH (v0.2 - RTP EXPLAINED)
 --------------------------------------------------------------------------------
-Design target: RTP (Return To Player) = 96%  ->  House edge = 4%.
-(Comparable to online slots; Uganda's NLC/Lottery regime typically expects a
-published RTP; confirm the legal minimum/maximum with counsel.)
+WHAT IS RTP?
+  RTP = Return To Player = the fraction of all money staked that is returned to
+  players over the long run. House edge = 1 - RTP.
+  RTP 96% -> house edge 4% -> for every UGX 1,000 staked, ~960 is returned.
 
-MODEL A - Progressive per-ledge hazard
-  Each zone has a per-ledge death hazard h. Survival S(n) = product of (1-h).
-  Fair cash-out multiplier = 1/S(n). Offered multiplier = RTP / S(n).
+HOW THE MULTIPLIERS WERE CALCULATED (3 steps):
+  1. Per-ledge hazard h = probability the bunny FAILS on that ledge, GIVEN it
+     reached it. Reaching ledge n requires surviving every prior ledge:
+                    S(n) = product over i<=n of (1 - h_i)
+  2. Fair (zero-edge) multiplier = 1 / S(n).
+  3. Offered multiplier = RTP / S(n).
 
+  WORKED EXAMPLE (end of Bottom zone):
+     S = 0.9510  -> player reaches cash-out 95.10% of the time.
+     Fair = 1/0.9510 = 1.052 (bet 1,000 -> 1,052, zero edge).
+     Offer@96% = 0.96/0.9510 = 1.01x  (bet 1,000 -> 1,010).
+     Check: 0.9510 x 1,010 = 960  -> expected return exactly 960 / 1,000.
+     => Edge = 4.00%.  (The 0.0510 x "fair gap" IS the modelled edge.)
+
+MODEL A - Progressive per-ledge hazard (assumed h for now; see NEXT MATH)
   Zone        Ledges  CumLedge  haz/ledge    S(n)   Fair 1/S   Offer@96%
   ----------- ------  --------  ---------  -------  ---------  ---------
   BOTTOM           5         5      0.010   0.9510      1.052        1.01
@@ -122,117 +137,95 @@ MODEL A - Progressive per-ledge hazard
     ledge:     1    2    3    4    5    6    7    8    9   10   11   12
     mult:   0.97 0.98 0.99 1.00 1.01 1.03 1.05 1.07 1.09 1.12 1.15 1.19
 
-  Validation (Monte Carlo, 500,000 runs vs analytic):
-    BOTTOM     empirical 0.9511  analytic 0.9510  diff 0.0001
-    PURPLE     empirical 0.8589  analytic 0.8596  diff 0.0008
-    WOODS/LOG  empirical 0.7374  analytic 0.7382  diff 0.0008
-    CLOUDS     empirical 0.6008  analytic 0.6019  diff 0.0011
-    SPACE      empirical 0.4643  analytic 0.4657  diff 0.0014
-    WIREFRAME  empirical 0.3405  analytic 0.3418  diff 0.0013
-    OPERA      empirical 0.1478  analytic 0.1485  diff 0.0007
-  EV check: cashing out at the end of ANY zone returns EV = 0.9600 (= RTP),
-  i.e. a uniform 4.00% edge - fair across the whole ladder.
+  Validation (Monte Carlo, 500,000 runs vs analytic) - agreement < 0.15%:
+    BOTTOM 0.9511/0.9510   PURPLE 0.8589/0.8596   WOODS 0.7374/0.7382
+    CLOUDS 0.6008/0.6019   SPACE 0.4643/0.4657    WIREFRAME 0.3405/0.3418
+    OPERA 0.1478/0.1485
+  EV check: cashing out at the end of ANY zone returns EV = 0.9600 (edge 4.00%),
+  i.e. a uniform edge - fair across the whole ladder, no exploitable zone.
 
-KEY PROPERTIES THIS BUYS
-  - Edge is CONSTANT at every cash-out point (no player-exploitable zone).
-  - Difficulty is progressive and random (Section 3, P1) at no extra edge cost.
-  - "OPERA 7x" rung now has a real price: P(reach OPERA) is ~14.85% at 96% RTP,
-    so an honest x6.47 (not the current flat x7 stub).
+  Note: the current flat "OPERA 7x" rung is GENEROUS. P(reach OPERA) ~ 14.85%,
+  so the honest price at 96% RTP is ~x6.47.
 
-NEXT MATH WORK (v0.2)
-  - Poisson/hazard fit from REAL playtelemetry (land/death distribution) so h
-    is measured, not assumed.
-  - Volatility targets (variance / max-win caps) per stake band.
-  - Provably-fair seed: commit-reveal (server seed hash before run, reveal
-    after) so players can verify no rigging. Standard, cheap, trust-building.
+NEXT MATH WORK (v0.3)
+  - Fit h from REAL BB|land / BB|dead telemetry (measured, not assumed).
+  - Volatility / max-win caps per stake band.
+  - Provable fairness: commit-reveal seed (hash before run, reveal after).
 
 --------------------------------------------------------------------------------
-5. TECH STACK - WHAT TO BUILD ON
+5. TECH STACK  (owner accepted the hybrid on v0.2)
 --------------------------------------------------------------------------------
-Reality check: the CORE game is a compiled GameMaker HTML5 export. It runs a
-fixed physics/interaction loop. That constrains the choices.
+Reality: the CORE game is a compiled GameMaker HTML5 export; you don't swap its
+runtime without a full rewrite. So the stack serves + wraps it.
 
-What the stack must actually do:
-  a) SERVE the HTML5 export (static assets) - any stack can do this.
-  b) HOUSE the fair-random engine + wallet + RTP ledger (server-authoritative).
-  c) Real-time events, auth, payments/ledger with strong integrity.
+DECISION (confirmed): Go (server) + TypeScript (shell/UI) + Python (quant).
+  - CLIENT  : keep the existing HTML5 export; tune game.unx / shell, don't rewrite.
+  - SHELL/UI: TypeScript - type-safe betting state machine, shared BB| protocol
+              types, easier tests.
+  - SERVER  : Go - RNG, wallet, multiplier, sessions, commit-reveal. One binary.
+  - QUANT   : Python - the Section-4 model, RTP audits, backtests.
+  - RUST    : optional, later, only if a hot path or a WASM fairness core needs it.
+  - C++     : not needed.
+  - DB      : PostgreSQL (append-only ledger). Redis for live session state.
 
-Evaluation of the options the owner listed:
-
-  OPTION          | Fit for the    | Fit for the          | Verdict
-                  | game runtime   | SERVER (RNG/wallet)  |
-  ----------------|----------------|----------------------|----------------------
-  C++ / Rust      | Can't replace  | Excellent (safe,     | Rust good for the RNG
-                  | the GM export  | fast, predictable)   | engine ONLY; too heavy
-                  | without a      |                      | to be the whole stack.
-                  | full rewrite   |                      |
-  Go              | Not the render | Very good (fast,     | Best server fit.
-                  | layer          | simple, great net)   | 
-  TypeScript/Node | Runs the shell | Good; shares types   | Best fit for the shell,
-                  | that is already| with the client      | tooling and glue.
-                  | there           |                      |
-  Python          | Not render     | Great for MATH/model,| Keep for the QUANT
-                  |                 | weaker at scale      | + tooling layer.
-  ----------------|----------------|----------------------|----------------------
-
-RECOMMENDATION (hybrid, minimal risk):
-  1. CLIENT  : keep the existing HTML5 export. Solve the "too simple" problem by
-               re-tuning game.unx / the shell, NOT by rewriting in Rust.
-  2. SHELL/UI: TypeScript (migrate shell.js -> TS + a small build). Reasons:
-               type-safe state machine for the betting flow, shared types for the
-               BB| protocol, easier tests.
-  3. SERVER  : Go. One binary, easy deploy, great concurrency for live sessions,
-               first-class crypto for commit-reveal, low ops cost. Authoritative
-               for RNG, wallet, multiplier, session state.
-  4. QUANT   : Python (offline). Owns the model in Section 4, backtests, RTP
-               audits, report generation.
-  5. RUST    : optional, LATER, only if we outgrow Go for a hot path, or to ship
-               a shared "fairness core" compiled to WASM for client-side verify.
-  6. DB      : PostgreSQL (ledger = append-only rows). Redis for live session.
-
-ONE-LINE ANSWER: Go (server) + TypeScript (client shell) + Python (quant);
-Rust optional later; C++ not needed; keep the GameMaker export as-is for now.
+SOLO ARCHITECTURE (confirmed v0.2: no PvP, own battle per device)
+  - No realtime multiplayer / rooms / matchmaking to build. Big simplification.
+  - Server only needs to be AUTHORITATIVE for per-run RNG + wallet integrity.
+    Plain HTTPS request/response is enough; no websocket fan-out required.
+  - Session model: one active run per user; the existing freeze/resume/reset
+    bridge already gives us the server->game control we need.
 
 --------------------------------------------------------------------------------
-6. COMPLIANCE / RESPONSIBLE GAMING (must-plan-now, not later)
+6. COMPLIANCE, MONEY & RESPONSIBLE GAMING
 --------------------------------------------------------------------------------
-This is an adrenaline gambling product aimed at youth -> highest-risk category.
-  - Real-money play requires a gaming licence (Uganda: National Lotteries and
-    Gaming Regulatory Authority - NLGR A). Confirm licence class + RTP rules.
-  - 18+ only. Age gate + KYC before any real-money wallet.
-  - Published RTP, max win caps, deposit/loss limits, session time limits,
-    self-exclusion, cooling-off periods.
-  - Commit-reveal for provable fairness; log every bet/outcome immutably.
-  - No rigged near-misses; advertising restrictions around minors.
-  NOTE: everything above is design/compliance signposting, not legal advice -
-  get counsel before real money goes live.
+REAL-MONEY PLAN (owner v0.2): after clean development, add DIRECT mobile money
+integration for MTN and Airtel.
+  - Reality check: you cannot self-integrate MoMo/Airtel Money and hold player
+    funds without a gaming licence + a payment arrangement. Typical paths:
+      (a) MTN MoMo Open API / Airtel Africa API via a licensed PSP/aggregator,
+      (b) an aggregator (e.g. Flutterwave / DPO / a local PSP) that handles both.
+  - Design the wallet now as an APPEND-ONLY LEDGER so deposits/withdrawals map
+    cleanly to mobile-money references when we integrate.
+  - Build the deposit/withdraw layer behind an interface (PaymentsProvider) so
+    the PSP can be swapped without touching game logic.
+  - Gaming licence: Uganda NLGRA. Confirm licence class + RTP rules with counsel.
+RESPONSIBLE GAMING (design now, not later)
+  - 18+ age gate + KYC before any real-money wallet.
+  - Published RTP, max-win caps, deposit/loss limits, session limits,
+    self-exclusion, cooling-off. Provable fairness (commit-reveal). Immutable
+    bet/outcome logs. No rigged near-misses; ad restrictions around minors.
+  NOTE: design/compliance signposting only - get legal + PSP counsel before
+  real money goes live.
 
 --------------------------------------------------------------------------------
-7. OPEN QUESTIONS FOR THE OWNER (this drives v0.2)
+7. OPEN QUESTIONS / DECISIONS LOG
 --------------------------------------------------------------------------------
-  Q1 NAME  : pick a direction - keep "Bun Bun Rush", or go global ("Ledger"/
-             "Peak") with a local subtitle? (triggers a trademark search)
-  Q2 RTP   : confirm target 96% / 4% edge, or a different house edge?
-  Q3 SKILL : how much skill should matter - pure cash-out timing, or add the
-             timing-jump "push" mechanic (P2)?
-  Q4 CURRENCY: stay play-money for now, or plan the real-money path immediately
-             (drives compliance + payment work)?
-  Q5 STACK : approve Go + TypeScript + Python hybrid, or force a single language?
-  Q6 BUDGET/TEAM: solo or team? (affects how aggressively we refactor)
+  Q1 NAME   : shortlist = MATETA vs RUGGED. Rec: MATETA (Rugged as tagline).
+              Pending: trademark + domain search, then OWNER final pick.
+  Q2 RTP    : proposed 96% / 4% edge. Pending owner confirmation.
+  Q3 SKILL  : clarified in Section 3 - choose OPTION A (cash-out only) or
+              OPTION B (add timing bonus/Shield). Rec: B as an add-on.
+              Pending owner pick.
+  Q4 MONEY  : DECIDED - stay play-money through clean dev; then direct MTN /
+              Airtel mobile money via a PSP (Section 6).
+  Q5 STACK  : DECIDED - Go + TypeScript + Python hybrid accepted.
+  Q6 TEAM   : pending - solo or team? (affects refactor aggressiveness).
+  Q7 MODE   : DECIDED - solo, own battle per device (no PvP).
 
 --------------------------------------------------------------------------------
 8. PROPOSED NEXT STEPS
 --------------------------------------------------------------------------------
-  S1 Finalise name + RTP targets (needs Q1, Q2).
-  S2 Prototype the TS shell state machine behind a feature flag; keep the game
-     itself untouched.
+  S1 Finalise name (trademark search) + lock RTP target. (Q1, Q2)
+  S2 Prototype the TS shell state machine behind a feature flag; game untouched.
   S3 Build the Go fairness/RNG + wallet service with commit-reveal; wire to the
-     existing BB| bridge (freeze/resume/reset already exist).
-  S4 Re-tune difficulty by feeding real telemetry back into the Python model.
-  S5 Age gate + demo wallet hardening.
-  S6 Legacy: keep the GameMaker export for now; revisit a real re-impl only if
-     gameplay demands it (Strangler Fig: replace one seam at a time).
+     existing BB| bridge. Design the wallet as an append-only ledger from day 1.
+  S4 Capture BB|land/BB|dead telemetry and feed it into the Python model to
+     replace assumed hazards with measured ones.
+  S5 Age gate + demo wallet hardening; build the PaymentsProvider interface so
+     MTN/Airtel can be plugged in after licensing.
+  S6 Legacy: keep the GameMaker export; revisit a real re-impl only if needed
+     (Strangler Fig: replace one seam at a time).
 
 --------------------------------------------------------------------------------
-END OF v0.1 - update this file after each discussion.
+END OF v0.2 - update this file after each discussion.
 ================================================================================
