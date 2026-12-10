@@ -89,7 +89,7 @@
   function setBlocked(v) { blocked = v; }
 
   // ------------------------------------------------------------ shell -> game commands
-  const CMDS = ['freeze', 'resume', 'reset'];
+  const CMDS = ['freeze', 'resume', 'heal', 'reset'];
   function send(cmd, tries = 0) {
     try {
       Module.FS_createPath('/', '_savedata', true, true);
@@ -104,7 +104,7 @@
   // Watchdog: keep re-sending a command until the game ACKs it (BB|ack|<cmd>).
   // The freeze/resume handshake goes through a polled virtual file; a single write
   // can be lost or consumed out of order, leaving the bunny stuck frozen mid-hop.
-  let cmdWatchdog = null, watchedCmd = null, cmdAcked = false;
+  let cmdWatchdog = null, watchedCmd = null, cmdAcked = false, bbAckState = null;
   function sendUntilAck(cmd) {
     if (cmdWatchdog) { clearInterval(cmdWatchdog); cmdWatchdog = null; }
     watchedCmd = cmd; cmdAcked = false;
@@ -130,6 +130,11 @@
     if (kind === 'ack') {
       try { Module.FS_unlink('/_savedata/bb_' + p[2]); } catch (e) { /* already gone */ }
       if (cmdWatchdog && p[2] === watchedCmd) cmdAcked = true;   // watchdog: command confirmed
+      // Rich ack (bridge v2): BB|ack|<cmd>|s<state>|i<image_speed>|v<visible>|a<active>
+      if (p.length >= 4) {
+        const m = /s(-?\d+)i(-?\d+)v(-?\d+)a(-?\d+)/.exec(text);
+        if (m) bbAckState = { state: +m[1], imgSpeed: +m[2], visible: !!m[3], active: !!m[4], at: performance.now() };
+      }
     } else if (kind === 'ready') {
       gameReady = true;
       if (!live) { hide('hud'); hide('checkpoint'); hide('result'); show('menu'); renderMenu(); }
@@ -356,12 +361,30 @@
         events.slice(-14).join('\n');
     }, 400);
   }
+  let healTries = 0;
   setInterval(() => {
-    // self-heal: stuck mid-run with nothing open -> force resume
+    // Self-heal escalation: stuck mid-run with nothing open.
+    // resume (gamePaused only) -> heal (also repairs image_speed + reactivates the
+    // bunny, in case an Animation End fired mid-freeze and zeroed the animation)
+    // -> reset (game's own gameReset) if even heal can't revive it.
     if (live && !checkpointOpen && !resultOpen && !cmdWatchdog &&
         performance.now() - lastEventAt > 2000) {
-      dbg('SELF-HEAL: no BB| events for >2s while live -> forcing resume');
-      sendUntilAck('resume');
+      const stuck = bbAckState && performance.now() - bbAckState.at < 8000;
+      if (!stuck || healTries === 0) {
+        dbg('SELF-HEAL: silence >2s while live -> resume');
+        sendUntilAck('resume');
+        healTries = 1;
+      } else if (healTries === 1) {
+        dbg('SELF-HEAL: still stuck -> heal (repair image_speed)');
+        sendUntilAck('heal');
+        healTries = 2;
+      } else {
+        dbg('SELF-HEAL: heal failed -> reset');
+        send('reset');
+        healTries = 0;
+      }
+    } else if (cmdWatchdog) {
+      healTries = 0;
     }
   }, 1000);
 
