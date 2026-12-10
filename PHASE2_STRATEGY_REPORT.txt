@@ -6,228 +6,194 @@ Repo      : WEFAFA256/bunbun-rush
 Owner     : WEFAFA256 (admin)
 Branch    : phase2/strategy-report  (merged to main via Pull Request)
 Created   : 2026-12-10
-Version   : v0.3 (Mateta locked; deep RTP discussion added; skill clarified)
+Version   : v0.4 (SKILL-DOMINANT correction; skill-proof RTP model; deep math)
 Maintainer: AshnaAI (Ashna-X1), for the project owner
-Status    : DRAFT - RTP open for deep discussion (Section 4); a few questions left.
+Status    : DRAFT - the RTP/skill fork (Section 8) is THE decision blocking build.
 
 Changelog
   2026-12-10  v0.1  Initial report. Baseline verified. House-edge model + MC check.
-  2026-12-10  v0.2  Naming narrowed; RTP explained; SOLO confirmed; mobile money
-                    plan; stack accepted; skill question raised.
-  2026-12-10  v0.3  NAME LOCKED = MATETA. Deep RTP discussion: ladder-start UX,
-                    session-level edge compounding, max-win cap effect,
-                    hazard-miss sensitivity. Option B (active skill) explained
-                    concretely. Team confirmed = solo (owner + AshnaAI).
+  2026-12-10  v0.2  Naming narrowed; RTP explained; SOLO confirmed; money/stack.
+  2026-12-10  v0.3  NAME LOCKED = MATETA. Deep RTP: ladder start, session edge,
+                    max-win cap, hazard sensitivity. Option B explained.
+  2026-12-10  v0.4  MAJOR: player ACTIVELY JUMPS -> survival is SKILL-dependent.
+                    Old "clean RTP" formula no longer holds. New skill+random
+                    model (model3.py / model4.py, MC validated). Overround vs
+                    edge vs house profit defined. Progressive/random difficulty
+                    menu. Option B DROPPED (screen is 100% occupied). Payment +
+                    stack discussions DEFERRED by owner. Fork: Path1 vs Path2.
 
 --------------------------------------------------------------------------------
 0. BASELINE (VERIFIED, PHASE 1 DONE)
 --------------------------------------------------------------------------------
-Original Run Bun Bun Run GameMaker HTML5 export (runner.js / runner.wasm /
-runner.data / game.unx), untouched except one bridge in game.unx
+Original Run Bun Bun Run GameMaker HTML5 export (runner.js/runner.wasm/
+runner.data/game.unx), untouched except a bridge in game.unx
 (tools/bridge.gml -> obj_gameControl Step_0). Betting shell = shell.js +
 shell.css + overlay in index.html.
-
-Bridge:
-  Game -> shell : show_debug_message("BB|...") -> Module.print -> onLine
-                  BB|ready, BB|play, BB|land|<score>|<zone>, BB|dead|..., BB|ack
-  Shell -> game : writes /_savedata/bb_<cmd>; game polls every 3 frames, acks.
-                  Commands: freeze, resume, reset, heal.
-
-MODE (confirmed): SOLO - every user/device plays their OWN battle. No PvP.
+Bridge (unchanged):
+  Game -> shell: show_debug_message("BB|...") -> Module.print -> onLine
+     (BB|ready, BB|play, BB|land|<score>|<zone>, BB|dead|..., BB|ack)
+  Shell -> game: writes /_savedata/bb_<cmd>; game polls each 3 frames, acks
+     (freeze, resume, reset, heal).
+MODE (confirmed): SOLO, own battle per device. No PvP.
 
 --------------------------------------------------------------------------------
 1. NAME  ->  LOCKED: MATETA
 --------------------------------------------------------------------------------
-Owner decision v0.3: the game is named MATETA.
-  - "Bun Bun Rush" is retired to internal codename only.
-  - "Rugged" is a candidate TAGLINE / mode name, not the brand.
-  - BEFORE public launch: trademark search (Uganda / ARIPO + app stores),
-    domain + social handle availability, confirm no negative local meaning.
-  - Repo rename to "mateta" is a separate, later step (keeps history intact).
+Owner decision: the game is MATETA. "Bun Bun Rush" = internal codename only.
+"Rugged" = candidate tagline. Pre-launch: trademark search (UG/ARIPO + app
+stores) + domain + social handles + confirm no negative local meaning.
+Repo rename to "mateta" = later, separate step (preserve history).
 
 --------------------------------------------------------------------------------
-2. RTP DEEP DIVE  (the heart of the product) - Section 4 continues it
+2. THE CORE DESIGN TRUTH (v0.4 - THE HOOK)
 --------------------------------------------------------------------------------
-Q: WHAT IS RTP? (plain)
-  RTP = Return To Player = the share of ALL money staked that is returned to
-  players over the long run. House edge = 1 - RTP.
-  RTP 96%  ->  edge 4%  ->  of every UGX 1,000 staked, ~UGX 960 comes back.
+Owner statement: "PLAYERS DON'T JUST WATCH AND HOPE TO GET LUCKY - THEY HAVE TO
+ACTUALLY PLAY THE GAME AND EARN THE MONEY THEMSELVES. THAT IS THE HOOK."
+=> Mateta is a SKILL-BASED gambling game, not a pure chance slot.
+=> The player is 100% occupied jumping the bunny. There is NO room for a second
+   on-screen action -> OPTION B (live bonus button) is DROPPED as impractical.
 
-THE BIG IDEA PEOPLE MISS:
-  RTP is NOT a "feature" you add on top of a finished game. RTP *is* the payout
-  table. The edge is baked into the multipliers themselves. Change what you pay,
-  and you change RTP - even if the game looks identical.
+CONSEQUENCE FOR THE MATH (v0.4 core finding):
+  Survival is no longer fixed. It depends on PLAYER SKILL.
+  Old model (v0.3):  S(n) = product of (1 - h_i)                 [chance only]
+  New model (v0.4):  S(n) = product of (1 - h_skill_i)(1 - h_rand_i)
+  => RTP stops being a constant. It becomes a FUNCTION OF WHO IS PLAYING.
+  => Pricing the ladder for the "average" player lets strong players extract a
+     massive profit. This is THE central Phase-2 math problem.
 
 --------------------------------------------------------------------------------
-3. CORE MECHANICS - DIFFICULTY, RANDOMNESS, AND "SKILL"
+3. CORE MECHANICS (v0.4)
 --------------------------------------------------------------------------------
-DIAGNOSIS: today a ledge is (nearly) a coin flip with ONE decision (cash out or
-not). Runs feel same-y; no learning curve; "too simple".
-
-P1 PROGRESSIVE RANDOM DIFFICULTY - hazard rises per zone (Section 4/5).
-P2 SKILL - OPTION A vs OPTION B (owner asked for this in plain terms):
-    Right now the ONLY input is a MENU choice: CASH OUT or CONTINUE. The bunny's
-    fate is 100% random. That is:
-      OPTION A (PASSIVE): skill = when you cash out. Pure gambling. Simple.
-      OPTION B (ACTIVE) : add a LIVE action DURING the run - something tapped
-        while the bunny climbs, e.g.:
-          - BOOST: tap inside a short window as the bunny lands -> progress
-            toward a SHIELD (survive one fall) or +bonus-multiplier stack.
-          - TIMING PUSH: a well-timed hold gives a multiplier kicker; a bad one
-            raises the risk on the next ledge.
-        The feel shifts from "watch + cash out" to "play + cash out".
-        CRITICAL CAVEAT: any bonus must be paid for INSIDE the payout table, or
-        it silently raises RTP above 96%. Option B is designed WITH the model.
-    RECOMMENDATION: Option B as an add-on (bonus/Shield only), since it adds
-    agency while keeping the edge maths clean.
-    OPEN FACT-CHECK: does the bunny AUTO-RUN (player only cashes out), or can the
-    player TAP TO JUMP? This decides whether Option B is buildable without a
-    deeper engine change.
-P3 VARIABLE LANDING: normal (x1), rare GOLDEN (+bonus), CURSED (next hazard x2).
+P1 RANDOMISED, PROGRESSIVE DIFFICULTY - see Section 4 menu (moving ledges,
+   sudden-death RNG ramp, tightening jump window, cursed ledges). This is the
+   owner's "put players on edge mid-play" ask.
+P2 SKILL - DEFINED BY THE NATURE OF THE GAME:
+   OPTION A (passive, cash-out only)     : DROPPED - game is not passive.
+   OPTION B (live on-screen bonus button): DROPPED - screen 100% occupied.
+   THE REALITY: the jumping IS the skill. Skill shows up as (i) how far you get
+   per stake, (ii) how fast you climb. There is no separate "skill button".
+P3 VARIABLE LANDING: normal / GOLDEN (+bonus) / CURSED (next hazard x2).
 P4 META-PROGRESSION: skins, trails, a growing "bank" (retention, not odds).
 P5 NEAR-MISS FEEDBACK: honest, never faked ("adrenaline").
 
 --------------------------------------------------------------------------------
-4. HOUSE EDGE MODEL  (v0.3)
+4. THE MATH, STEP BY STEP (v0.4)
 --------------------------------------------------------------------------------
-TARGET: RTP 96% -> edge 4% (pending owner confirmation - see Section 8).
+A) RTP / HOUSE EDGE / OVERROUND / HOUSE PROFIT - DEFINITIONS
+   - RTP = share of all staked money returned to players long-run.
+   - HOUSE EDGE = 1 - RTP (e.g. RTP 96% -> edge 4%).
+   - OVERROUND = for one bet with mutually-exclusive outcomes,
+       sum(1/decimal_odds) - 1 = the margin baked into the odds.
+       Example ("More" side-bet: will the next ledge hold?): true 2.00/2.00 ->
+       offered 1.90/1.90 -> overround = 1/1.90 + 1/1.90 - 1 = 5.3%.
+       In Mateta's main ladder, overround == house edge == 4%.
+   - HOUSE PROFIT = turnover x edge = stake x runs x (1 - RTP).
+       Illustration @4% edge:
+         20,000 runs/day x UGX 1,000 = UGX   800,000/day (~24,000,000/month)
+         50,000 runs/day x UGX 1,000 = UGX 2,000,000/day (~60,000,000/month)
 
-METHOD (3 steps):
-  1. Per-ledge hazard h = P(fail on ledge n | reached n).
-     Reaching ledge n:  S(n) = product over i<=n of (1 - h_i).
-  2. Fair (zero-edge) multiplier = 1 / S(n).
-  3. Offered multiplier = RTP / S(n).
+B) THE SKILL+CHANCE SURVIVAL MODEL (model3.py)
+   Per ledge i:  h_i = a_i*(1 - q) + c_i
+     q   = player skill (0 = cannot play ... 1 = perfect)
+     a_i = skillable hazard (a bad jump can kill you; dodged by skill)
+     c_i = unavoidable random hazard (RNG; cannot be dodged)
+   Survival to ledge n: S(q,n) = product_{i<=n} (1 - a_i(1-q))(1 - c_i)
+   Ladder: M(n) = RTP / S(ref,n)
+   Actual RTP: RTP(q,n) = RTP * S(q,n) / S(ref,n)
 
-WORKED EXAMPLE (end of BOTTOM zone, ledge 5):
-  S = 0.9510;  fair = 1/0.9510 = 1.052;  offer@96% = 0.96/0.9510 = 1.01x.
-  Bet 1,000 -> get 1,010. Expectation = 0.9510 x 1,010 = 960 -> edge 4.00%.
+C) WHY A FIXED LADDER IS NOT ENOUGH (the leak)
+   If we price on the AVERAGE player (q=0.5), strong players exceed 100% RTP:
+     cash-out @ CLOUDS20 : elite RTP 175%  (house LEAKS 75%)
+     cash-out @ SPACE25  : elite RTP 225%
+     cash-out @ OPERA40  : elite RTP 610%  (elite PROFITS +510%)
+   -> Pricing on the average player is a HOUSE HEMORRHAGE against skilled users.
 
-LADDER (assumed hazards for now):
-  Zone        Ledges  Cum  haz/ledge    S(n)   Fair  Offer@96%
-  BOTTOM           5    5      0.010   0.9510   1.05      1.01
-  PURPLE           5   10      0.020   0.8596   1.16      1.12
-  WOODS/LOG        5   15      0.030   0.7382   1.36      1.30
-  CLOUDS           5   20      0.040   0.6019   1.66      1.59
-  SPACE            5   25      0.050   0.4657   2.15      2.06
-  WIREFRAME        5   30      0.060   0.3418   2.93      2.81
-  OPERA           10   40      0.080   0.1485   6.74      6.47
+D) THE TWO PRICING POLICIES
+   POLICY 1 (fixed, transparent): price M(n)=RTP/S(ref,n) on a HIGH reference
+     skill (75th-90th percentile). House safe except vs the very best; casuals
+     still get a decent RTP. Add a hard MAX-WIN CAP (bounded liability).
+   POLICY 2 (adaptive, disclosed): track each player's clear-rate q_hat online
+     and nudge their multiplier so all players converge to ~RTP. Powerful, but
+     MUST be disclosed (same bet / different odds per person looks like rigging).
+   RECOMMENDATION: Policy 1 live + Policy 2 as a disclosed background smoother +
+   a sudden-death RNG ramp deep (no human can dodge everything forever).
 
-  Per-ledge cash-out mult (RTP 96%), ledges 1..12:
-    #     1    2    3    4    5    6    7    8    9   10   11   12
-    mult 0.97 0.98 0.99 1.00 1.01 1.03 1.05 1.07 1.09 1.12 1.15 1.19
-
-  MC validation (500k runs) vs analytic: agreement < 0.15% on every zone.
-  EV = 0.9600 at the end of EVERY zone -> edge constant, no exploitable rung.
-
---- THREE FINDINGS FROM THE DEEPER v0.3 ANALYSIS ---
-
-FINDING 1 - LADDER START (UX): the model pays 0.97x at ledge 1 (bet 1,000 ->
-  get 970 - LESS than staked). Mathematically fine, bad UX. Options (both keep
-  the 4% edge):
-   (a) SHIFT the ladder so the first cashable rung >= 1.00x (set ledge-1 hazard
-       ~= RTP),
-   (b) LOCK cash-out until the multiplier passes 1.00x ("no cash-out before
-       ledge ~5").  -> needs an owner preference.
-
-FINDING 2 - SESSION-LEVEL EDGE COMPOUNDING (ethics + design):
-  Single-bet stats (cash out at end of zone):
-    zone       ledge  P(reach)  xMult    EV    SD
-    BOTTOM         5    95.10%   1.01   0.960  0.22
-    PURPLE        10    85.96%   1.12   0.960  0.39
-    WOODS         15    73.82%   1.30   0.960  0.57
-    CLOUDS        20    60.19%   1.59   0.960  0.78
-    SPACE         25    46.57%   2.06   0.960  1.03
-    WIREFRAME     30    34.18%   2.81   0.960  1.33
-    OPERA         40    14.85%   6.47   0.960  2.30
-  Session profitability (cash out at CLOUDS):
-    20 runs/session  -> P(session profit) = 42.1%
-    100 runs/session -> P(session profit) = 32.2%
-    500 runs/session -> P(session profit) = 12.6%
-  => The edge compounds with play time. Long sessions grind players down.
-     DESIGN: add session limits + a "session RTP" view, not just a per-run RTP.
-
-FINDING 3 - MAX-WIN CAP = HIDDEN EDGE (dangerous):
-  Top-chaser pays the modelled x6.47 at OPERA. Capping the win:
-    cap x6.47 (uncapped) -> EV 0.9606, edge 3.94%   [intended]
-    cap x6               -> EV 0.8909, edge 10.91%
-    cap x5               -> EV 0.7424, edge 25.76%
-    cap x3               -> EV 0.4454, edge 55.46%
-  => A cap is NOT cosmetic; it is a large, hidden house edge. Must be modelled,
-     deliberately chosen, and disclosed.
-
-FINDING 4 - HAZARD-MISS SENSITIVITY (why telemetry is mandatory):
-  If real difficulty is 20% harsher than assumed, P(reach OPERA) falls from
-  14.85% to 9.99%. Paying the modelled x6.47 then makes the TRUE edge 35.3%
-  instead of 4%. => We MUST measure the real BB|land / BB|dead hazard before any
-  real money. Assumed numbers are placeholders.
-
-NEXT MATH (v0.4): fit h from real telemetry; add vol/max-win policy; commit-reveal
-provable-fairness seed (hash before run, reveal after).
+E) RECONCILED DIFFICULTY SHAPE (model4.py): skill leads EARLY, luck dominates DEEP
+   Rationale: agency is the hook in the shallow zones (player feels in control);
+   late zones inject unavoidable randomness so the house stays safe - honestly,
+   not by rigging a near-miss.
+   Priced on ELITE (house-safe ladder):
+     ledge 5  -> ladder x1.01   (skill-band across players ~44pp)
+     ledge 10 -> ladder x1.11   (~65pp)
+     ledge 20 -> ladder x1.62   (~82pp)
+     ledge 30 -> ladder x2.96   (~87pp)
+     ledge 40 -> ladder x6.82   (~89pp)
+   NOTE: pricing purely on elite makes weak players' RTP very low -> a middle
+   reference (good player) + liability cap + dynamic smoothing is the balanced
+   landing. Exact reference = OWNER DECISION (Section 8).
 
 --------------------------------------------------------------------------------
-5. TECH STACK  (DECIDED: Go + TypeScript + Python)
+5. TECH STACK  (deferred by owner v0.4 - previously agreed Go + TS + Python)
 --------------------------------------------------------------------------------
-  - CLIENT  : keep the GameMaker HTML5 export; tune game.unx/shell, no rewrite.
-  - SHELL/UI: TypeScript - type-safe betting state machine + BB| protocol types.
-  - SERVER  : Go - RNG, wallet, multiplier, session, commit-reveal. One binary.
-  - QUANT   : Python - the Section-4 model, RTP audits, backtests.
-  - RUST    : optional later, only for a hot path or a WASM fairness core.
-  - C++     : not needed.
-  - DB      : PostgreSQL (append-only ledger). Redis for live session state.
-
-SOLO ARCHITECTURE (confirmed): no PvP/multiplayer/matchmaking. Server is only
-authoritative for per-run RNG + wallet integrity; plain HTTPS request/response
-is enough; no websocket fan-out. One active run per user; the freeze/resume/reset
-bridge already covers server->game control.
+Kept for reference; owner paused the decision to focus on RTP.
+  CLIENT: keep the GameMaker HTML5 export (tune game.unx/shell, no rewrite).
+  SHELL/UI: TypeScript.  SERVER: Go.  QUANT: Python.  RUST: optional later.
+  DB: PostgreSQL (append-only ledger). Redis: live session state.
+SOLO ARCHITECTURE: no PvP; server authoritative only for per-run RNG + wallet.
 
 --------------------------------------------------------------------------------
-6. MONEY, COMPLIANCE & RESPONSIBLE GAMING
+6. MONEY, COMPLIANCE & RESPONSIBLE GAMING  (payment discussion deferred)
 --------------------------------------------------------------------------------
-REAL-MONEY PLAN (owner): after clean dev, DIRECT MTN + Airtel mobile money.
-  - You cannot self-integrate MoMo/Airtel and hold player funds without a gaming
-    licence + a payment arrangement. Paths: MTN MoMo Open API / Airtel Africa API
-    via a licensed PSP/aggregator, or an aggregator covering both.
-  - Build the wallet as an APPEND-ONLY LEDGER now so deposits/withdrawals map to
-    mobile-money references later.
-  - Put payments behind a PaymentsProvider interface so the PSP is swappable.
-  - Licence: Uganda NLGRA. Confirm class + RTP rules with counsel.
-RESPONSIBLE GAMING: 18+ age gate + KYC before real-money wallet; published RTP;
-max-win policy disclosed; deposit/loss limits; session limits; self-exclusion;
-cooling-off; provable fairness; immutable bet logs; no rigged near-misses; ad
-restrictions around minors.
-NOTE: design/compliance signposting only - get legal + PSP counsel pre-launch.
+Real-money via DIRECT MTN + Airtel mobile money is the owner's plan (after clean
+dev). Self-integration + holding player funds needs a gaming licence + a PSP
+arrangement (MTN MoMo Open API / Airtel Africa API via a licensed aggregator).
+Build the wallet as an APPEND-ONLY LEDGER now; put payments behind a
+PaymentsProvider interface. Licence: Uganda NLGRA. 18+ KYC, published RTP, limits,
+self-exclusion, provable fairness (commit-reveal), immutable logs.
+CRITICAL (v0.4): if Mateta is SKILL-DOMINANT (Path 2, Section 8) it may fall under
+a skill-gaming/esports licence class rather than a pure chance licence - a
+DIFFERENT regulator conversation. Confirm before building payments.
+NOTE: signposting only - get legal + PSP counsel pre-launch.
 
 --------------------------------------------------------------------------------
 7. DECISIONS LOG
 --------------------------------------------------------------------------------
   D1 NAME   : LOCKED = MATETA (Rugged = tagline). Trademark search pending.
-  D2 STACK  : LOCKED = Go + TypeScript + Python hybrid.
-  D3 MODE   : LOCKED = solo, own battle per device.
-  D4 MONEY  : DECIDED = play-money through clean dev; then MTN/Airtel via PSP.
-  D5 TEAM   : DECIDED = solo owner + AshnaAI.
+  D2 MODE   : LOCKED = solo, own battle per device.
+  D3 HOOK   : LOCKED = players ACTIVELY JUMP -> skill-based gambling.
+  D4 OPTION B (live skill button): DROPPED (screen 100% occupied).
+  D5 MONEY  : play-money through clean dev; then MTN/Airtel via PSP (deferred).
+  D6 STACK  : Go + TS + Python (proposed; owner deferred to focus on RTP).
+  D7 TEAM   : solo owner + AshnaAI.
 
 --------------------------------------------------------------------------------
-8. OPEN QUESTIONS
+8. OPEN QUESTIONS  (blocking build)
 --------------------------------------------------------------------------------
-  Q1 RTP   : deep discussion ONGOING (this section). Confirm target 96% / 4%,
-             and decide the max-win cap policy (Finding 3).
-  Q2 LADDER START: shift ladder so first rung >= 1.00x, or lock cash-out below
-             1.00x? (Finding 1)
-  Q3 SKILL : OPTION A (cash-out only) or OPTION B (live bonus/Shield)?
-             Rec: B as add-on. Fact-check the bunny input model first.
-  Q4 ENGINE INPUT: does the bunny auto-run, or can the player tap to jump?
+  Q1 SKILL/CHANCE FORK - THE decision:
+     PATH 1 (chance-dominant): RNG decides most ledges; skill = thin edge. RTP
+        near-constant; simplest licence (basically a slot); skill matters less.
+     PATH 2 (skill-dominant) : skill decides most ledges (what the owner
+        described). Skill-based gambling; esports-style licence; heavier
+        compliance; RTP is a function of skill.
+     -> OWNER MUST PICK. Recommendation: PATH 2, with house protection below.
+  Q2 PRICING REFERENCE: price the ladder on average / good / elite player?
+  Q3 LIABILITY CAP: uncapped, or a max-win (e.g. x15)?
+  Q4 ADAPTIVE PRICING: allowed (per-player dynamic), or must odds be identical
+     for everyone?
+  Q5 RTP TARGET: confirm 96% / 4% edge.
+  Q6 LADDER START: shift so the first cashable rung >= 1.00x, or lock cash-out
+     until 1.00x? (from v0.3, still open.)
 
 --------------------------------------------------------------------------------
 9. NEXT STEPS
 --------------------------------------------------------------------------------
-  S1 Settle RTP: target %, max-win policy, ladder-start rule. (Q1, Q2)
-  S2 Capture BB|land/BB|dead telemetry -> refit hazards in Python (model.py).
-  S3 Prototype the TS shell state machine behind a feature flag (engine untouched).
-  S4 Build the Go fairness/RNG + wallet with commit-reveal; append-only ledger.
-  S5 Age gate + demo wallet hardening; PaymentsProvider interface for MTN/Airtel.
-  S6 Keep the GameMaker export; revisit re-impl only if gameplay demands it
-     (Strangler Fig: one seam at a time).
+  S1 OWNER answers Q1-Q4 (the fork + pricing policy). This unblocks everything.
+  S2 Capture BB|land/BB|dead + per-player skill telemetry -> fit a_i, c_i, q.
+  S3 Build the skill-proof ladder + liability cap in Python (model4.py -> v0.5).
+  S4 Prototype the TS shell state machine behind a feature flag (engine untouched).
+  S5 Go fairness/RNG + wallet (commit-reveal, append-only ledger).
+  S6 Keep the GameMaker export; Strangler Fig for any deep change.
 
 --------------------------------------------------------------------------------
-END OF v0.3 - update this file after each discussion.
+END OF v0.4 - update this file after each discussion.
 ================================================================================
