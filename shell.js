@@ -132,8 +132,8 @@
       if (cmdWatchdog && p[2] === watchedCmd) cmdAcked = true;   // watchdog: command confirmed
       // Rich ack (bridge v2): BB|ack|<cmd>|s<state>|i<image_speed>|v<visible>|a<active>
       if (p.length >= 4) {
-        const m = /s(-?\d+)i(-?\d+)v(-?\d+)a(-?\d+)/.exec(text);
-        if (m) bbAckState = { state: +m[1], imgSpeed: +m[2], visible: !!m[3], active: !!m[4], at: performance.now() };
+        const m = /s(-?\d+)i(-?\d+)v(-?\d+)/.exec(text);
+        if (m) bbAckState = { state: +m[1], imgSpeed: +m[2], visible: !!m[3], at: performance.now() };
       }
     } else if (kind === 'ready') {
       gameReady = true;

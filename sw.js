@@ -1,5 +1,5 @@
 const GAME_NAME = "Run Bun Bun Run";
-const GAME_VERSION = "1.0.0.465-bb4"; // bb4: bridge v2 (freeze fix) — bumps cache, purges old game.unx
+const GAME_VERSION = "1.0.0.465-bb5"; // bb5: bridge v2.1 (crash fix: removed invalid var read) — purges cached crash build
 
 const CACHE_NAME = JSON.stringify({"name": GAME_NAME, "version": GAME_VERSION + "-bb6"});
 const CACHE_FILES = ["runner.data",
